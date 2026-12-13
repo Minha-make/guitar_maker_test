@@ -65,3 +65,26 @@ export {
   type NoteJudgmentLabel,
   type SessionScoreSummary,
 } from './scoring.js';
+
+export {
+  STRUMMING_PATTERNS,
+  evaluateStrumHit,
+  type StrumEvaluationInput,
+  type StrumEvaluationResult,
+  type StrumStroke,
+  type StrummingPattern,
+} from './strumming.js';
+
+export {
+  ChordTransitionDrillFsm,
+  type ChordDrillOptions,
+  type ChordDrillSnapshot,
+} from './chord-drill.js';
+
+export {
+  CAGED_SHAPES,
+  getCagedShapes,
+  type CagedFretPosition,
+  type CagedShapeName,
+  type CagedShapeView,
+} from './caged.js';

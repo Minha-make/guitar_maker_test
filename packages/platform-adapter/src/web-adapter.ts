@@ -29,7 +29,18 @@ export function buildAcousticMicConstraints(deviceId?: string): MediaTrackConstr
   return base;
 }
 
+function pickSupportedAudioMimeType(): string {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return '';
+  }
+  const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+  return candidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
+}
+
 export function createWebPlatformAdapter(): PlatformAdapter {
+  let activeRecorder: MediaRecorder | null = null;
+  let recordedChunks: Blob[] = [];
+
   return {
     platform: 'web',
     files: {
@@ -150,11 +161,49 @@ export function createWebPlatformAdapter(): PlatformAdapter {
       isSupported(): boolean {
         return typeof MediaRecorder !== 'undefined';
       },
-      async startRecording(): Promise<void> {
-        throw new Error('Self-review recording is implemented in Phase 4');
+      async startRecording(stream: MediaStream): Promise<void> {
+        if (typeof MediaRecorder === 'undefined') {
+          throw new Error('MediaRecorder is unavailable in this browser');
+        }
+        if (activeRecorder && activeRecorder.state === 'recording') {
+          return;
+        }
+        recordedChunks = [];
+        const mimeType = pickSupportedAudioMimeType();
+        const recorder = mimeType
+          ? new MediaRecorder(stream, { mimeType })
+          : new MediaRecorder(stream);
+
+        recorder.ondataavailable = (ev: BlobEvent) => {
+          if (ev.data && ev.data.size > 0) {
+            recordedChunks.push(ev.data);
+          }
+        };
+        activeRecorder = recorder;
+        recorder.start(250);
       },
       async stopRecording(): Promise<Blob | null> {
-        return null;
+        const recorder = activeRecorder;
+        if (!recorder) return null;
+        if (recorder.state === 'inactive') {
+          activeRecorder = null;
+          return recordedChunks.length > 0
+            ? new Blob(recordedChunks, { type: recorder.mimeType || 'audio/webm' })
+            : null;
+        }
+
+        return new Promise<Blob | null>((resolve) => {
+          recorder.onstop = () => {
+            const blob =
+              recordedChunks.length > 0
+                ? new Blob(recordedChunks, { type: recorder.mimeType || 'audio/webm' })
+                : null;
+            recordedChunks = [];
+            activeRecorder = null;
+            resolve(blob);
+          };
+          recorder.stop();
+        });
       },
     },
   };

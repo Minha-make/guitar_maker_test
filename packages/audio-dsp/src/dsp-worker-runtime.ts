@@ -1,9 +1,10 @@
+import { ChromagramChordDetector, type ChordFrame } from './chord-chromagram.js';
 import {
   MonophonicDspPipeline,
   type DetectedNoteEvent,
   type PitchFrame,
 } from './monophonic-pipeline.js';
-import { SharedRingBuffer } from './ring-buffer.js';
+import { LocalRingBuffer, SharedRingBuffer } from './ring-buffer.js';
 import type { AudioTransportMode } from './types.js';
 import { computeRms, rmsToDb } from './wav.js';
 
@@ -16,6 +17,7 @@ export type DspWorkerInboundMessage =
       workletPort?: MessagePort;
       audioLatencyMs?: number;
       noiseFloorDb?: number;
+      polyphonicEnabled?: boolean;
     }
   | {
       type: 'set-calibration';
@@ -24,6 +26,10 @@ export type DspWorkerInboundMessage =
     }
   | {
       type: 'set-blanking';
+      enabled: boolean;
+    }
+  | {
+      type: 'set-polyphonic';
       enabled: boolean;
     }
   | {
@@ -46,6 +52,7 @@ export type DspWorkerInboundMessage =
 export type DspWorkerOutboundMessage =
   | { type: 'ready'; transportMode: AudioTransportMode }
   | { type: 'pitch-frame'; frame: PitchFrame }
+  | { type: 'chord-frame'; frame: ChordFrame }
   | { type: 'note-onset'; event: DetectedNoteEvent }
   | { type: 'noise-calibration-result'; noiseFloorDb: number }
   | { type: 'latency-calibration-result'; audioLatencyMs: number; detected: boolean };
@@ -61,6 +68,12 @@ interface WorkerScopeLike {
  */
 export function attachDspWorker(scope: WorkerScopeLike): void {
   let pipeline: MonophonicDspPipeline | null = null;
+  let chordDetector: ChromagramChordDetector | null = null;
+  let polyphonicEnabled = false;
+  const chordRing = new LocalRingBuffer(4096);
+  const chordScratch = new Float32Array(4096);
+  let samplesSinceChordHop = 0;
+
   let sharedRing: SharedRingBuffer | null = null;
   let workletPort: MessagePort | null = null;
   let sabTimer: ReturnType<typeof globalThis.setInterval> | null = null;
@@ -68,6 +81,7 @@ export function attachDspWorker(scope: WorkerScopeLike): void {
 
   let sampleRate = 48000;
   let totalSabSamples = 0;
+  let totalProcessedSamples = 0;
 
   // Noise calibration state
   let noiseCalActive = false;
@@ -120,6 +134,20 @@ export function attachDspWorker(scope: WorkerScopeLike): void {
     }
 
     pipeline?.processChunk(chunk, length, clockEndTimeSec);
+
+    if (polyphonicEnabled && chordDetector) {
+      chordRing.pushChunk(chunk, length);
+      samplesSinceChordHop += length;
+      totalProcessedSamples += length;
+      if (samplesSinceChordHop >= 2048) {
+        samplesSinceChordHop -= 2048;
+        if (chordRing.copyLatest(chordScratch)) {
+          const timeSec = clockEndTimeSec ?? totalProcessedSamples / sampleRate;
+          const chordFrame = chordDetector.detect(chordScratch, timeSec);
+          scope.postMessage({ type: 'chord-frame', frame: chordFrame });
+        }
+      }
+    }
   };
 
   const cleanup = () => {
@@ -139,6 +167,10 @@ export function attachDspWorker(scope: WorkerScopeLike): void {
     sharedRing = null;
     pipeline?.reset();
     pipeline = null;
+    chordDetector = null;
+    chordRing.reset();
+    samplesSinceChordHop = 0;
+    totalProcessedSamples = 0;
   };
 
   scope.onmessage = (event: MessageEvent<DspWorkerInboundMessage>) => {
@@ -148,6 +180,7 @@ export function attachDspWorker(scope: WorkerScopeLike): void {
         cleanup();
         sampleRate = msg.sampleRate;
         totalSabSamples = 0;
+        polyphonicEnabled = Boolean(msg.polyphonicEnabled);
 
         pipeline = new MonophonicDspPipeline({
           sampleRate,
@@ -155,6 +188,11 @@ export function attachDspWorker(scope: WorkerScopeLike): void {
           noiseFloorDb: msg.noiseFloorDb ?? -55,
           onPitchFrame: (frame) => scope.postMessage({ type: 'pitch-frame', frame }),
           onNoteOnset: (ev) => scope.postMessage({ type: 'note-onset', event: ev }),
+        });
+
+        chordDetector = new ChromagramChordDetector({
+          sampleRate,
+          noiseFloorDb: msg.noiseFloorDb ?? -55,
         });
 
         if (msg.transportMode === 'shared-array-buffer' && msg.sharedBuffer) {
@@ -184,10 +222,17 @@ export function attachDspWorker(scope: WorkerScopeLike): void {
 
       case 'set-calibration':
         pipeline?.setCalibration(msg.audioLatencyMs, msg.noiseFloorDb);
+        chordDetector?.setNoiseFloorDb(msg.noiseFloorDb);
         break;
 
       case 'set-blanking':
         pipeline?.setMetronomeBlanking(msg.enabled);
+        break;
+
+      case 'set-polyphonic':
+        polyphonicEnabled = msg.enabled;
+        chordRing.reset();
+        samplesSinceChordHop = 0;
         break;
 
       case 'metronome-click':

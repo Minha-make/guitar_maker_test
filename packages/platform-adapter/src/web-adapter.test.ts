@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildAcousticMicConstraints, createWebPlatformAdapter } from './index.js';
+import {
+  buildAcousticMicConstraints,
+  createLocalProgressRepository,
+  createWebPlatformAdapter,
+} from './index.js';
 
 describe('@guitar/platform-adapter WebPlatformAdapter', () => {
   it('identifies as web platform and disables browser voice DSP', () => {
@@ -43,5 +47,26 @@ describe('@guitar/platform-adapter WebPlatformAdapter', () => {
     expect(() =>
       adapter.backup.parseBackup(JSON.stringify({ schemaVersion: 99 })),
     ).toThrow(/Unsupported backup schemaVersion/);
+  });
+
+  it('validates schemaVersion 1 backup import/export on LocalProgressRepository', async () => {
+    const repo = createLocalProgressRepository();
+    const exported = await repo.exportBackupJson();
+    const parsed = JSON.parse(exported) as { schemaVersion: number };
+    expect(parsed.schemaVersion).toBe(1);
+
+    const imported = await repo.importBackupJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        exportedAt: '2026-12-13T12:00:00.000Z',
+        deviceProfiles: [],
+        practiceSessions: [{ id: 's1', songId: '01', songTitle: 'Test', mode: 'play-along', difficultyTier: 'standard', speedPct: 100, accuracyPct: 92, perfectCount: 9, goodCount: 1, missCount: 0, problemMeasures: [], durationSec: 30, playedAt: '2026-12-13T12:00:00.000Z' }],
+        chordMastery: [{ chordName: 'Am', correctCount: 10, attemptCount: 11, avgTransitionMs: 720, lastPracticedAt: '2026-12-13T12:00:00.000Z' }],
+      }),
+    );
+
+    expect(imported.sessionsImported).toBe(1);
+    expect(imported.chordsImported).toBe(1);
+    await expect(repo.importBackupJson('{"schemaVersion": 2}')).rejects.toThrow(/schemaVersion/);
   });
 });

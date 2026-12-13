@@ -13,7 +13,10 @@ import {
   type Tuning,
   type WaitTargetEvent,
 } from '@guitar/music-core';
-import { createWebPlatformAdapter } from '@guitar/platform-adapter';
+import {
+  createLocalProgressRepository,
+  createWebPlatformAdapter,
+} from '@guitar/platform-adapter';
 import {
   AlphaTabController,
   DEFAULT_SPEED_TRAINER_CONFIG,
@@ -34,6 +37,7 @@ interface TabPracticeStudioProps {
   onChangeDifficultyTier: (tier: DifficultyTier) => void;
   onOpenTunerView: () => void;
   onPlayPreviewNote: (midiNote: number) => void;
+  onSessionSaved?: () => void;
 }
 
 const KEYBOARD_MIDI_MAP: Record<string, number> = {
@@ -63,6 +67,7 @@ export function TabPracticeStudio({
   onChangeDifficultyTier,
   onOpenTunerView,
   onPlayPreviewNote,
+  onSessionSaved,
 }: TabPracticeStudioProps) {
   const scoreContainerRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<AlphaTabController | null>(null);
@@ -123,8 +128,21 @@ export function TabPracticeStudio({
   const [virtualStatus, setVirtualStatus] = useState<string>('Sẵn sàng nhận Mic hoặc Virtual Input');
   const [lastJudgmentText, setLastJudgmentText] = useState<string>('—');
   const [scoreSummary, setScoreSummary] = useState<SessionScoreSummary | null>(null);
+  const [isRecordingReview, setIsRecordingReview] = useState<boolean>(false);
+  const [reviewClipUrl, setReviewClipUrl] = useState<string | null>(null);
+  const [savedBanner, setSavedBanner] = useState<string | null>(null);
+  const recordingStartMsRef = useRef<number>(0);
 
   const platformAdapter = useMemo(() => createWebPlatformAdapter(), []);
+  const progressRepo = useMemo(() => createLocalProgressRepository(), []);
+
+  useEffect(() => {
+    return () => {
+      if (reviewClipUrl) {
+        URL.revokeObjectURL(reviewClipUrl);
+      }
+    };
+  }, [reviewClipUrl]);
 
   const speedTrainerStateRef = useRef({
     enabled: speedTrainerEnabled,
@@ -727,7 +745,7 @@ export function TabPracticeStudio({
             <div>
               <strong>Play-Along HUD:</strong> {lastJudgmentText}
             </div>
-            <div>
+            <div className="action-buttons">
               {scoreSummary ? (
                 <span>
                   Chính xác: <strong>{scoreSummary.accuracyPct}%</strong> &bull; Perfect:{' '}
@@ -741,7 +759,87 @@ export function TabPracticeStudio({
                   Khuyên dùng tai nghe có dây. Bấm Phát Tab và gảy theo nhịp để chấm điểm.
                 </span>
               )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  const summary = scoreSummary ?? summarizeSession(playAlongJudgmentsRef.current);
+                  void progressRepo
+                    .savePracticeSession({
+                      id: `sess-${Date.now()}`,
+                      songId: selectedStarterId,
+                      songTitle: scoreSourceLabel,
+                      mode: 'play-along',
+                      difficultyTier,
+                      speedPct,
+                      accuracyPct: summary.accuracyPct,
+                      perfectCount: summary.perfectCount,
+                      goodCount: summary.goodCount,
+                      missCount: summary.missCount,
+                      problemMeasures: [...summary.problemMeasures],
+                      durationSec: Math.round(currentTimeMsRef.current / 1000),
+                      playedAt: new Date().toISOString(),
+                    })
+                    .then(() => {
+                      setSavedBanner('Đã lưu phiên tập vào Dashboard!');
+                      onSessionSaved?.();
+                    });
+                }}
+              >
+                Lưu phiên tập
+              </button>
+
+              {platformAdapter.recording.isSupported() && (
+                <button
+                  type="button"
+                  className={isRecordingReview ? 'danger-btn' : ''}
+                  disabled={!mic.isRunning && !isRecordingReview}
+                  onClick={() => {
+                    if (isRecordingReview) {
+                      void platformAdapter.recording.stopRecording().then(async (blob) => {
+                        setIsRecordingReview(false);
+                        if (!blob) return;
+                        const durationSec = Math.max(
+                          1,
+                          Math.round((performance.now() - recordingStartMsRef.current) / 1000),
+                        );
+                        await progressRepo.saveRecording({
+                          id: `rec-${Date.now()}`,
+                          sessionId: `sess-${Date.now()}`,
+                          songTitle: scoreSourceLabel,
+                          mimeType: blob.type || 'audio/webm',
+                          audioBlob: blob,
+                          durationSec,
+                          createdAt: new Date().toISOString(),
+                        });
+                        setReviewClipUrl((prev) => {
+                          if (prev) URL.revokeObjectURL(prev);
+                          return URL.createObjectURL(blob);
+                        });
+                        setSavedBanner('Đã lưu bản thu Self-Review!');
+                        onSessionSaved?.();
+                      });
+                    } else {
+                      const stream = mic.getMediaStream();
+                      if (!stream) return;
+                      recordingStartMsRef.current = performance.now();
+                      void platformAdapter.recording
+                        .startRecording(stream)
+                        .then(() => setIsRecordingReview(true));
+                    }
+                  }}
+                >
+                  {isRecordingReview ? 'Dừng Ghi âm' : 'Ghi âm Self-Review'}
+                </button>
+              )}
             </div>
+          </div>
+        )}
+
+        {savedBanner && <p className="muted-text" style={{ marginTop: '0.5rem' }}>{savedBanner}</p>}
+        {reviewClipUrl && (
+          <div style={{ marginTop: '0.5rem' }}>
+            <audio controls src={reviewClipUrl} />
           </div>
         )}
 

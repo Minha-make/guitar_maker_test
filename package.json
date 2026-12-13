@@ -13,7 +13,9 @@
     "test": "vitest run",
     "typecheck": "npm run build:packages && npm run typecheck -w @guitar/music-core && npm run typecheck -w @guitar/audio-dsp && npm run typecheck -w @guitar/tab-engine && npm run typecheck -w @guitar/platform-adapter && npm run typecheck -w @guitar/web-client",
     "generate:fixtures": "node scripts/generate-phase0-fixtures.mjs",
+    "generate:chords-fixture": "node scripts/generate-phase4-fixtures.mjs",
     "generate:starter-pack": "node scripts/generate-starter-pack.mjs",
+    "soak-test": "node scripts/soak-test-15min.mjs",
     "sync:soundfont": "node scripts/sync-soundfont.mjs"
   },
   "devDependencies": {

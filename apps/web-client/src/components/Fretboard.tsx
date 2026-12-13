@@ -4,6 +4,7 @@ import {
   getScaleFretboardNotes,
   getVisualColumnIndex,
   midiToNoteName,
+  type CagedFretPosition,
   type ChordVoicing,
   type CommonScaleType,
   type FretHighlightPosition,
@@ -16,6 +17,7 @@ interface FretboardProps {
   leftHanded: boolean;
   activeVoicing: ChordVoicing | null;
   liveHighlights?: readonly FretHighlightPosition[];
+  cagedPositions?: readonly CagedFretPosition[];
   showScaleOverlay: boolean;
   scaleTonic: string;
   scaleType: CommonScaleType;
@@ -38,6 +40,7 @@ export function Fretboard({
   leftHanded,
   activeVoicing,
   liveHighlights,
+  cagedPositions,
   showScaleOverlay,
   scaleTonic,
   scaleType,
@@ -45,6 +48,16 @@ export function Fretboard({
 }: FretboardProps) {
   const pulseTimerRef = useRef<number | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+
+  const cagedLookup = useMemo(() => {
+    const map = new Map<string, boolean>();
+    if (cagedPositions) {
+      for (const pos of cagedPositions) {
+        map.set(`${pos.stringIndex}:${pos.fret}`, pos.isRoot);
+      }
+    }
+    return map;
+  }, [cagedPositions]);
 
   useEffect(() => {
     return () => {
@@ -232,6 +245,8 @@ export function Fretboard({
             const finger = isChordNote ? activeVoicing?.fingers[pos.stringIndex] : undefined;
             const scaleKey = `${pos.stringIndex}:${pos.fret}`;
             const isLiveNote = liveLookup.has(scaleKey);
+            const isCagedNote = cagedLookup.has(scaleKey);
+            const isCagedRoot = cagedLookup.get(scaleKey) === true;
             const isScaleNote = scaleLookup.has(scaleKey);
             const isScaleRoot = scaleLookup.get(scaleKey) === true;
             const disabledBehindCapo = pos.fret < capo;
@@ -269,12 +284,21 @@ export function Fretboard({
                   className="fret-hit-area"
                 />
 
-                {isScaleNote && !isChordNote && (
+                {isScaleNote && !isChordNote && !isCagedNote && (
                   <circle
                     cx={cx}
                     cy={cy}
                     r={10}
                     className={isScaleRoot ? 'scale-dot is-root' : 'scale-dot'}
+                  />
+                )}
+
+                {isCagedNote && !isChordNote && (
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={11}
+                    className={isCagedRoot ? 'caged-dot is-root' : 'caged-dot'}
                   />
                 )}
 
@@ -291,7 +315,7 @@ export function Fretboard({
                   <circle cx={cx} cy={cy} r={13} className="live-sync-dot" />
                 )}
 
-                {(isChordNote || isScaleNote || isLiveNote) && (
+                {(isChordNote || isScaleNote || isCagedNote || isLiveNote) && (
                   <text
                     x={cx}
                     y={cy + 4}

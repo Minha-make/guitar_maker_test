@@ -1,3 +1,4 @@
+import type { ChordFrame } from './chord-chromagram.js';
 import type { DspWorkerInboundMessage, DspWorkerOutboundMessage } from './dsp-worker-runtime.js';
 import type { MasterAudioClock } from './master-clock.js';
 import type { DetectedNoteEvent, PitchFrame } from './monophonic-pipeline.js';
@@ -11,7 +12,9 @@ export interface AcousticMicEngineOptions {
   workletUrl?: string;
   audioLatencyMs?: number;
   noiseFloorDb?: number;
+  polyphonicEnabled?: boolean;
   onPitchFrame?: (frame: PitchFrame) => void;
+  onChordFrame?: (frame: ChordFrame) => void;
   onNoteOnset?: (event: DetectedNoteEvent) => void;
   onNoiseCalibrationResult?: (noiseFloorDb: number) => void;
   onLatencyCalibrationResult?: (result: {
@@ -55,6 +58,10 @@ export class AcousticMicEngine {
 
   public getTransportMode(): AudioTransportMode {
     return this.transportMode;
+  }
+
+  public getStream(): MediaStream | null {
+    return this.stream;
   }
 
   public async start(deviceId?: string): Promise<{ sampleRate: number; transportMode: AudioTransportMode }> {
@@ -116,6 +123,9 @@ export class AcousticMicEngine {
         case 'pitch-frame':
           this.options.onPitchFrame?.(msg.frame);
           break;
+        case 'chord-frame':
+          this.options.onChordFrame?.(msg.frame);
+          break;
         case 'note-onset':
           this.options.onNoteOnset?.(msg.event);
           break;
@@ -149,6 +159,7 @@ export class AcousticMicEngine {
         sharedBuffer: sab,
         audioLatencyMs: this.options.audioLatencyMs ?? 0,
         noiseFloorDb: this.options.noiseFloorDb ?? -55,
+        polyphonicEnabled: Boolean(this.options.polyphonicEnabled),
       };
       worker.postMessage(initMsg);
     } else {
@@ -168,6 +179,7 @@ export class AcousticMicEngine {
         workletPort: channel.port2,
         audioLatencyMs: this.options.audioLatencyMs ?? 0,
         noiseFloorDb: this.options.noiseFloorDb ?? -55,
+        polyphonicEnabled: Boolean(this.options.polyphonicEnabled),
       };
       worker.postMessage(initMsg, [channel.port2]);
     }
@@ -190,6 +202,13 @@ export class AcousticMicEngine {
   public setMetronomeBlanking(enabled: boolean): void {
     this.worker?.postMessage({
       type: 'set-blanking',
+      enabled,
+    } satisfies DspWorkerInboundMessage);
+  }
+
+  public setPolyphonicEnabled(enabled: boolean): void {
+    this.worker?.postMessage({
+      type: 'set-polyphonic',
       enabled,
     } satisfies DspWorkerInboundMessage);
   }

@@ -1,9 +1,12 @@
 import { useMemo, useState } from 'react';
 import {
   ALTERNATE_TUNINGS,
+  CAGED_SHAPES,
   CHORD_KEYS,
   COMMON_SCALE_TYPES,
+  getCagedShapes,
   getChordVoicings,
+  type CagedShapeName,
   type CommonScaleType,
   type TuningPresetKey,
 } from '@guitar/music-core';
@@ -14,10 +17,12 @@ import { ChordLibrary } from './components/ChordLibrary.js';
 import { ChromaticTuner } from './components/ChromaticTuner.js';
 import { Fretboard } from './components/Fretboard.js';
 import { MetronomePanel } from './components/MetronomePanel.js';
+import { ProgressDashboard } from './components/ProgressDashboard.js';
+import { StrummingAndDrills } from './components/StrummingAndDrills.js';
 import { TabPracticeStudio } from './components/TabPracticeStudio.js';
 import { getActiveTuning, usePracticeStore } from './store/usePracticeStore.js';
 
-type ActiveView = 'studio' | 'tuner' | 'lab';
+type ActiveView = 'studio' | 'strum' | 'tuner' | 'lab' | 'progress';
 
 const TUNING_LABELS: Record<TuningPresetKey, string> = {
   standard: 'Standard (E A D G B E)',
@@ -28,6 +33,13 @@ const TUNING_LABELS: Record<TuningPresetKey, string> = {
 
 export function App() {
   const [activeView, setActiveView] = useState<ActiveView>('studio');
+  const [dashboardRefreshToken, setDashboardRefreshToken] = useState<number>(0);
+
+  // Scale & CAGED Explorer state
+  const [showCagedExplorer, setShowCagedExplorer] = useState<boolean>(false);
+  const [cagedTonic, setCagedTonic] = useState<string>('C');
+  const [cagedQuality, setCagedQuality] = useState<'major' | 'minor'>('major');
+  const [selectedCagedShape, setSelectedCagedShape] = useState<CagedShapeName>('C');
 
   const {
     tuningPreset,
@@ -78,19 +90,32 @@ export function App() {
     [selectedChordKey, selectedChordSuffix, tuning, capo],
   );
 
-  const activeVoicing =
-    voicings[Math.min(selectedVoicingIndex, Math.max(0, voicings.length - 1))] ?? null;
+  const activeVoicing = showCagedExplorer
+    ? null
+    : voicings[Math.min(selectedVoicingIndex, Math.max(0, voicings.length - 1))] ?? null;
+
+  const cagedShapes = useMemo(() => {
+    if (!showCagedExplorer) return [];
+    return getCagedShapes(cagedTonic, cagedQuality, { tuning, capo });
+  }, [showCagedExplorer, cagedTonic, cagedQuality, tuning, capo]);
+
+  const activeCagedPositions = useMemo(() => {
+    if (!showCagedExplorer) return undefined;
+    return cagedShapes.find((s) => s.shape === selectedCagedShape)?.positions;
+  }, [showCagedExplorer, cagedShapes, selectedCagedShape]);
+
+  const bumpDashboard = () => setDashboardRefreshToken((n) => n + 1);
 
   return (
     <div className="app-shell">
       <header className="hero hero-row">
         <div>
           <span className="badge">
-            v1.0 &mdash; Acoustic DSP, Chromatic Tuner, Calibration &amp; Monophonic Scoring
+            v1.1 &mdash; Polyphonic Chromagram, Strumming Drills, CAGED &amp; Local Dashboard
           </span>
           <h1>Acoustic Guitar Learning App</h1>
           <p className="subtitle">
-            100% Offline Local-first &bull; Unified SoundFont (1.29 MB) &bull; Dual-Window DSP
+            100% Offline Local-first &bull; Unified SoundFont (1.29 MB) &bull; Dual-Path Acoustic DSP
           </p>
         </div>
 
@@ -101,7 +126,15 @@ export function App() {
             aria-pressed={activeView === 'studio'}
             onClick={() => setActiveView('studio')}
           >
-            Luyện tập Tab (Studio)
+            Tab Studio
+          </button>
+          <button
+            type="button"
+            className={activeView === 'strum' ? 'primary-btn' : ''}
+            aria-pressed={activeView === 'strum'}
+            onClick={() => setActiveView('strum')}
+          >
+            Quạt chả &amp; Drills
           </button>
           <button
             type="button"
@@ -117,7 +150,15 @@ export function App() {
             aria-pressed={activeView === 'lab'}
             onClick={() => setActiveView('lab')}
           >
-            Cần đàn &amp; Hợp âm
+            Cần đàn &amp; CAGED
+          </button>
+          <button
+            type="button"
+            className={activeView === 'progress' ? 'primary-btn' : ''}
+            aria-pressed={activeView === 'progress'}
+            onClick={() => setActiveView('progress')}
+          >
+            Tiến độ &amp; Sao lưu
           </button>
         </nav>
       </header>
@@ -136,6 +177,15 @@ export function App() {
             onPlayPreviewNote={(midi) => {
               void audio.playFretNote(midi);
             }}
+            onSessionSaved={bumpDashboard}
+          />
+        )}
+
+        {activeView === 'strum' && (
+          <StrummingAndDrills
+            mic={mic}
+            difficultyTier={difficultyTier}
+            onSessionSaved={bumpDashboard}
           />
         )}
 
@@ -219,40 +269,102 @@ export function App() {
                   </label>
                 </div>
 
-                {showScaleOverlay && (
-                  <>
-                    <div className="field">
-                      <label htmlFor="scale-tonic-select">Âm chủ Scale</label>
-                      <select
-                        id="scale-tonic-select"
-                        value={scaleTonic}
-                        onChange={(e) => setScaleTonic(e.target.value)}
-                      >
-                        {CHORD_KEYS.map((k) => (
-                          <option key={k} value={k}>
-                            {k}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="field">
-                      <label htmlFor="scale-type-select">Loại Scale</label>
-                      <select
-                        id="scale-type-select"
-                        value={scaleType}
-                        onChange={(e) => setScaleType(e.target.value as CommonScaleType)}
-                      >
-                        {COMMON_SCALE_TYPES.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </>
-                )}
+                <div className="field field-toggle">
+                  <label htmlFor="caged-overlay-toggle" className="checkbox-label">
+                    <input
+                      id="caged-overlay-toggle"
+                      type="checkbox"
+                      checked={showCagedExplorer}
+                      onChange={(e) => setShowCagedExplorer(e.target.checked)}
+                    />
+                    <span>CAGED Explorer</span>
+                  </label>
+                </div>
               </div>
+
+              {(showScaleOverlay || showCagedExplorer) && (
+                <div className="controls-row" style={{ marginTop: '0.8rem' }}>
+                  {showScaleOverlay && (
+                    <>
+                      <div className="field">
+                        <label htmlFor="scale-tonic-select">Âm chủ Scale</label>
+                        <select
+                          id="scale-tonic-select"
+                          value={scaleTonic}
+                          onChange={(e) => setScaleTonic(e.target.value)}
+                        >
+                          {CHORD_KEYS.map((k) => (
+                            <option key={k} value={k}>
+                              {k}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="field">
+                        <label htmlFor="scale-type-select">Loại Scale</label>
+                        <select
+                          id="scale-type-select"
+                          value={scaleType}
+                          onChange={(e) => setScaleType(e.target.value as CommonScaleType)}
+                        >
+                          {COMMON_SCALE_TYPES.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </>
+                  )}
+
+                  {showCagedExplorer && (
+                    <>
+                      <div className="field">
+                        <label htmlFor="caged-tonic-select">Âm chủ CAGED</label>
+                        <select
+                          id="caged-tonic-select"
+                          value={cagedTonic}
+                          onChange={(e) => setCagedTonic(e.target.value)}
+                        >
+                          {CHORD_KEYS.map((k) => (
+                            <option key={k} value={k}>
+                              {k}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="field">
+                        <label htmlFor="caged-quality-select">Tính chất</label>
+                        <select
+                          id="caged-quality-select"
+                          value={cagedQuality}
+                          onChange={(e) => setCagedQuality(e.target.value as 'major' | 'minor')}
+                        >
+                          <option value="major">Major</option>
+                          <option value="minor">Minor</option>
+                        </select>
+                      </div>
+
+                      <div className="field">
+                        <label htmlFor="caged-shape-select">Thế CAGED</label>
+                        <select
+                          id="caged-shape-select"
+                          value={selectedCagedShape}
+                          onChange={(e) => setSelectedCagedShape(e.target.value as CagedShapeName)}
+                        >
+                          {CAGED_SHAPES.map((shape) => (
+                            <option key={shape} value={shape}>
+                              Thế {shape}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </section>
 
             <section className="panel" aria-labelledby="fretboard-heading">
@@ -267,6 +379,7 @@ export function App() {
                 capo={capo}
                 leftHanded={leftHanded}
                 activeVoicing={activeVoicing}
+                cagedPositions={activeCagedPositions}
                 showScaleOverlay={showScaleOverlay}
                 scaleTonic={scaleTonic}
                 scaleType={scaleType}
@@ -308,6 +421,10 @@ export function App() {
               />
             </div>
           </div>
+        )}
+
+        {activeView === 'progress' && (
+          <ProgressDashboard refreshToken={dashboardRefreshToken} />
         )}
       </main>
     </div>

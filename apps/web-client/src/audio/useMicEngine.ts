@@ -3,6 +3,7 @@ import {
   AcousticMicEngine,
   MasterAudioClock,
   type AudioTransportMode,
+  type ChordFrame,
   type DetectedNoteEvent,
   type PitchFrame,
 } from '@guitar/audio-dsp';
@@ -14,8 +15,11 @@ export interface MicEngineHandle {
   transportMode: AudioTransportMode | null;
   micError: string | null;
   pitchFrameRef: React.MutableRefObject<PitchFrame | null>;
+  chordFrameRef: React.MutableRefObject<ChordFrame | null>;
   startMic: () => Promise<void>;
   stopMic: () => void;
+  getMediaStream: () => MediaStream | null;
+  setPolyphonicEnabled: (enabled: boolean) => void;
   startNoiseCalibration: () => Promise<number>;
   runLatencyLoopbackCalibration: () => Promise<{
     audioLatencyMs: number;
@@ -23,6 +27,7 @@ export interface MicEngineHandle {
     isBluetoothSuspected: boolean;
   }>;
   subscribePitchFrames: (cb: (frame: PitchFrame) => void) => () => void;
+  subscribeChordFrames: (cb: (frame: ChordFrame) => void) => () => void;
   subscribeNoteOnsets: (cb: (event: DetectedNoteEvent) => void) => () => void;
   setMetronomeBlanking: (enabled: boolean) => void;
   recordMetronomeClick: (scheduledTimeSec: number) => void;
@@ -32,8 +37,11 @@ export function useMicEngine(): MicEngineHandle {
   const clockRef = useRef<MasterAudioClock | null>(null);
   const engineRef = useRef<AcousticMicEngine | null>(null);
   const pitchFrameRef = useRef<PitchFrame | null>(null);
+  const chordFrameRef = useRef<ChordFrame | null>(null);
+  const polyphonicRequestedRef = useRef<boolean>(false);
 
   const pitchListenersRef = useRef(new Set<(frame: PitchFrame) => void>());
+  const chordListenersRef = useRef(new Set<(frame: ChordFrame) => void>());
   const onsetListenersRef = useRef(new Set<(event: DetectedNoteEvent) => void>());
   const noiseResolverRef = useRef<((db: number) => void) | null>(null);
   const latencyResolverRef = useRef<
@@ -62,10 +70,15 @@ export function useMicEngine(): MicEngineHandle {
           }),
         audioLatencyMs: state.audioLatencyMs,
         noiseFloorDb: state.noiseFloorDb,
+        polyphonicEnabled: polyphonicRequestedRef.current,
         onPitchFrame: (frame) => {
           // Store latest 60 Hz frame in ref (never push into React/Zustand state)
           pitchFrameRef.current = frame;
           pitchListenersRef.current.forEach((cb) => cb(frame));
+        },
+        onChordFrame: (frame) => {
+          chordFrameRef.current = frame;
+          chordListenersRef.current.forEach((cb) => cb(frame));
         },
         onNoteOnset: (event) => {
           onsetListenersRef.current.forEach((cb) => cb(event));
@@ -95,6 +108,7 @@ export function useMicEngine(): MicEngineHandle {
       void clockRef.current?.dispose();
       clockRef.current = null;
       pitchListenersRef.current.clear();
+      chordListenersRef.current.clear();
       onsetListenersRef.current.clear();
     };
   }, []);
@@ -116,7 +130,17 @@ export function useMicEngine(): MicEngineHandle {
   const stopMic = useCallback(() => {
     engineRef.current?.stop();
     pitchFrameRef.current = null;
+    chordFrameRef.current = null;
     setIsRunning(false);
+  }, []);
+
+  const getMediaStream = useCallback(() => {
+    return engineRef.current?.getStream() ?? null;
+  }, []);
+
+  const setPolyphonicEnabled = useCallback((enabled: boolean) => {
+    polyphonicRequestedRef.current = enabled;
+    engineRef.current?.setPolyphonicEnabled(enabled);
   }, []);
 
   const startNoiseCalibration = useCallback(async () => {
@@ -153,6 +177,13 @@ export function useMicEngine(): MicEngineHandle {
     };
   }, []);
 
+  const subscribeChordFrames = useCallback((cb: (frame: ChordFrame) => void) => {
+    chordListenersRef.current.add(cb);
+    return () => {
+      chordListenersRef.current.delete(cb);
+    };
+  }, []);
+
   const subscribeNoteOnsets = useCallback((cb: (event: DetectedNoteEvent) => void) => {
     onsetListenersRef.current.add(cb);
     return () => {
@@ -174,11 +205,15 @@ export function useMicEngine(): MicEngineHandle {
     transportMode,
     micError,
     pitchFrameRef,
+    chordFrameRef,
     startMic,
     stopMic,
+    getMediaStream,
+    setPolyphonicEnabled,
     startNoiseCalibration,
     runLatencyLoopbackCalibration,
     subscribePitchFrames,
+    subscribeChordFrames,
     subscribeNoteOnsets,
     setMetronomeBlanking,
     recordMetronomeClick,

@@ -11,7 +11,8 @@
     }
   },
   "dependencies": {
-    "@guitar/music-core": "*"
+    "@guitar/music-core": "*",
+    "dexie": "^4.4.7"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

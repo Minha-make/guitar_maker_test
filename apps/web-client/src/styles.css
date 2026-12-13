@@ -625,3 +625,151 @@ button:disabled {
   color: var(--text-muted);
   font-size: 0.74rem;
 }
+
+.caged-dot {
+  fill: rgba(16, 185, 129, 0.55);
+  stroke: #a7f3d0;
+  stroke-width: 1.4;
+}
+
+.caged-dot.is-root {
+  fill: rgba(245, 158, 11, 0.9);
+  stroke: #fef3c7;
+}
+
+.strum-stage {
+  margin-top: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  align-items: center;
+  padding: 1rem;
+  border-radius: 12px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+}
+
+.strum-chord-current {
+  min-width: 110px;
+}
+
+.chord-big {
+  font-size: 2.2rem;
+  font-weight: 800;
+  color: var(--brand);
+}
+
+.chord-big-inline {
+  font-size: 1.25rem;
+  color: var(--brand);
+}
+
+.strum-steps-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.strum-step {
+  width: 52px;
+  height: 62px;
+  border-radius: 10px;
+  border: 2px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transition: transform 80ms ease-out, border-color 80ms ease-out;
+}
+
+.strum-step[data-active='true'] {
+  border-color: var(--accent-amber);
+  background: color-mix(in srgb, var(--accent-amber) 18%, transparent);
+  transform: translateY(-2px);
+}
+
+.strum-arrow {
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+.strum-code {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.stats-grid {
+  margin-top: 0.9rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.8rem;
+}
+
+.stat-card {
+  padding: 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-page);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.stat-card strong {
+  font-size: 1.5rem;
+}
+
+.chart-box {
+  margin: 1rem 0 0;
+}
+
+.accuracy-chart {
+  width: 100%;
+  max-height: 150px;
+  background: var(--bg-page);
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+}
+
+.chart-bar {
+  fill: var(--brand);
+}
+
+.chart-label {
+  fill: var(--text-main);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.5rem;
+}
+
+.data-table th,
+.data-table td {
+  text-align: left;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.9rem;
+}
+
+.recording-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.recording-item {
+  padding: 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-page);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}

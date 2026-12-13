@@ -76,3 +76,9 @@ export {
   AcousticMicEngine,
   type AcousticMicEngineOptions,
 } from './mic-engine.js';
+
+export {
+  ChromagramChordDetector,
+  type ChordFrame,
+  type ChromagramDetectorOptions,
+} from './chord-chromagram.js';
