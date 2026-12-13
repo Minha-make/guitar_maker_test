@@ -1,4 +1,4 @@
-import guitarDbJson from '@tombatossals/chords-db/lib/guitar.json';
+import guitarDbJson from '@tombatossals/chords-db/lib/guitar.json' with { type: 'json' };
 import { Chord, Note } from 'tonal';
 import { STANDARD_TUNING, type GuitarConfig, type MidiNote, type Tuning } from './types.js';
 

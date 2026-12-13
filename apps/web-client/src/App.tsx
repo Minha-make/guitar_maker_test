@@ -8,13 +8,16 @@ import {
   type TuningPresetKey,
 } from '@guitar/music-core';
 import { useAudioEngine } from './audio/useAudioEngine.js';
+import { useMicEngine } from './audio/useMicEngine.js';
+import { CalibrationWizard } from './components/CalibrationWizard.js';
 import { ChordLibrary } from './components/ChordLibrary.js';
+import { ChromaticTuner } from './components/ChromaticTuner.js';
 import { Fretboard } from './components/Fretboard.js';
 import { MetronomePanel } from './components/MetronomePanel.js';
 import { TabPracticeStudio } from './components/TabPracticeStudio.js';
 import { getActiveTuning, usePracticeStore } from './store/usePracticeStore.js';
 
-type ActiveView = 'studio' | 'lab';
+type ActiveView = 'studio' | 'tuner' | 'lab';
 
 const TUNING_LABELS: Record<TuningPresetKey, string> = {
   standard: 'Standard (E A D G B E)',
@@ -40,6 +43,11 @@ export function App() {
     bpm,
     timeSignatureKey,
     countInBars,
+    audioLatencyMs,
+    noiseFloorDb,
+    isBluetoothSuspected,
+    difficultyTier,
+    quickTunePassed,
     setTuningPreset,
     setCapo,
     setLeftHanded,
@@ -52,9 +60,13 @@ export function App() {
     setBpm,
     setTimeSignatureKey,
     setCountInBars,
+    setCalibrationProfile,
+    setDifficultyTier,
+    setQuickTunePassed,
   } = usePracticeStore();
 
   const audio = useAudioEngine();
+  const mic = useMicEngine();
   const tuning = useMemo(() => getActiveTuning(tuningPreset), [tuningPreset]);
 
   const voicings = useMemo(
@@ -74,11 +86,11 @@ export function App() {
       <header className="hero hero-row">
         <div>
           <span className="badge">
-            Phase 2 &mdash; alphaTab, Starter Pack, A&ndash;B Loop &amp; Live Fretboard Sync
+            v1.0 &mdash; Acoustic DSP, Chromatic Tuner, Calibration &amp; Monophonic Scoring
           </span>
           <h1>Acoustic Guitar Learning App</h1>
           <p className="subtitle">
-            100% Local-first Acoustic Practice &bull; Unified SoundFont (1.29 MB)
+            100% Offline Local-first &bull; Unified SoundFont (1.29 MB) &bull; Dual-Window DSP
           </p>
         </div>
 
@@ -93,6 +105,14 @@ export function App() {
           </button>
           <button
             type="button"
+            className={activeView === 'tuner' ? 'primary-btn' : ''}
+            aria-pressed={activeView === 'tuner'}
+            onClick={() => setActiveView('tuner')}
+          >
+            Tuner &amp; Hiệu chuẩn
+          </button>
+          <button
+            type="button"
             className={activeView === 'lab' ? 'primary-btn' : ''}
             aria-pressed={activeView === 'lab'}
             onClick={() => setActiveView('lab')}
@@ -103,14 +123,42 @@ export function App() {
       </header>
 
       <main>
-        {activeView === 'studio' ? (
+        {activeView === 'studio' && (
           <TabPracticeStudio
             leftHanded={leftHanded}
+            mic={mic}
+            difficultyTier={difficultyTier}
+            quickTunePassed={quickTunePassed}
+            audioLatencyMs={audioLatencyMs}
+            isBluetoothSuspected={isBluetoothSuspected}
+            onChangeDifficultyTier={setDifficultyTier}
+            onOpenTunerView={() => setActiveView('tuner')}
             onPlayPreviewNote={(midi) => {
               void audio.playFretNote(midi);
             }}
           />
-        ) : (
+        )}
+
+        {activeView === 'tuner' && (
+          <div className="workspace">
+            <ChromaticTuner
+              mic={mic}
+              tuning={tuning}
+              capo={capo}
+              quickTunePassed={quickTunePassed}
+              onQuickTuneComplete={setQuickTunePassed}
+            />
+            <CalibrationWizard
+              mic={mic}
+              audioLatencyMs={audioLatencyMs}
+              noiseFloorDb={noiseFloorDb}
+              isBluetoothSuspected={isBluetoothSuspected}
+              onUpdateCalibration={setCalibrationProfile}
+            />
+          </div>
+        )}
+
+        {activeView === 'lab' && (
           <div className="workspace">
             <section className="panel toolbar-panel" aria-labelledby="guitar-config-heading">
               <h2 id="guitar-config-heading" className="visually-hidden">

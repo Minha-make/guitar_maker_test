@@ -3,8 +3,13 @@ import {
   STANDARD_TUNING,
   SpeedTrainerFsm,
   WaitModeFsm,
+  evaluateNoteHit,
   midiToNoteName,
+  summarizeSession,
+  type DifficultyTier,
   type FretHighlightPosition,
+  type NoteJudgment,
+  type SessionScoreSummary,
   type Tuning,
   type WaitTargetEvent,
 } from '@guitar/music-core';
@@ -15,15 +20,22 @@ import {
   type ExtractedScoreTimeline,
   type PlaybackMode,
 } from '@guitar/tab-engine';
+import type { MicEngineHandle } from '../audio/useMicEngine.js';
 import { STARTER_PACK_EXERCISES } from '../starter-pack/catalog.js';
 import { Fretboard } from './Fretboard.js';
 
 interface TabPracticeStudioProps {
   leftHanded: boolean;
+  mic: MicEngineHandle;
+  difficultyTier: DifficultyTier;
+  quickTunePassed: boolean;
+  audioLatencyMs: number;
+  isBluetoothSuspected: boolean;
+  onChangeDifficultyTier: (tier: DifficultyTier) => void;
+  onOpenTunerView: () => void;
   onPlayPreviewNote: (midiNote: number) => void;
 }
 
-// Keyboard virtual guitar keys for Phase 2 Wait-Mode testing (E2, A2, D3, G3, B3, E4, C3, G2)
 const KEYBOARD_MIDI_MAP: Record<string, number> = {
   a: 40, // E2
   s: 45, // A2
@@ -35,7 +47,23 @@ const KEYBOARD_MIDI_MAP: Record<string, number> = {
   k: 43, // G2
 };
 
-export function TabPracticeStudio({ leftHanded, onPlayPreviewNote }: TabPracticeStudioProps) {
+const DIFFICULTY_LABELS: Record<DifficultyTier, string> = {
+  easy: 'Dễ (±80/150 ms · ±50 cents)',
+  standard: 'Chuẩn (±50/100 ms · ±40 cents)',
+  strict: 'Khắt khe (±30/65 ms · ±25 cents)',
+};
+
+export function TabPracticeStudio({
+  leftHanded,
+  mic,
+  difficultyTier,
+  quickTunePassed,
+  audioLatencyMs,
+  isBluetoothSuspected,
+  onChangeDifficultyTier,
+  onOpenTunerView,
+  onPlayPreviewNote,
+}: TabPracticeStudioProps) {
   const scoreContainerRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<AlphaTabController | null>(null);
   const tickReadoutRef = useRef<HTMLSpanElement | null>(null);
@@ -49,6 +77,12 @@ export function TabPracticeStudio({ leftHanded, onPlayPreviewNote }: TabPractice
       passThresholdPct: DEFAULT_SPEED_TRAINER_CONFIG.passThresholdPct,
     }),
   );
+
+  // Live Play-Along scoring tracking refs
+  const currentTimeMsRef = useRef<number>(0);
+  const lastAudioOnsetEpochMsRef = useRef<number | null>(null);
+  const playAlongJudgmentsRef = useRef<NoteJudgment[]>([]);
+  const judgedEventIdsRef = useRef<Set<string>>(new Set());
 
   const [selectedStarterId, setSelectedStarterId] = useState<string>(
     STARTER_PACK_EXERCISES[0]!.id,
@@ -86,11 +120,12 @@ export function TabPracticeStudio({ leftHanded, onPlayPreviewNote }: TabPractice
   const [waitIndex, setWaitIndex] = useState<number>(0);
   const [waitStreak, setWaitStreak] = useState<number>(0);
   const [waitCompleted, setWaitCompleted] = useState<boolean>(false);
-  const [virtualStatus, setVirtualStatus] = useState<string>('Sẵn sàng nhận Virtual Input');
+  const [virtualStatus, setVirtualStatus] = useState<string>('Sẵn sàng nhận Mic hoặc Virtual Input');
+  const [lastJudgmentText, setLastJudgmentText] = useState<string>('—');
+  const [scoreSummary, setScoreSummary] = useState<SessionScoreSummary | null>(null);
 
   const platformAdapter = useMemo(() => createWebPlatformAdapter(), []);
 
-  // Keep refs of reactive state accessed inside alphaTab event callbacks
   const speedTrainerStateRef = useRef({
     enabled: speedTrainerEnabled,
     simAccuracy: simulatedLoopAccuracy,
@@ -100,23 +135,40 @@ export function TabPracticeStudio({ leftHanded, onPlayPreviewNote }: TabPractice
     simAccuracy: simulatedLoopAccuracy,
   };
 
-  const applyScoreTimeline = useCallback((extracted: ExtractedScoreTimeline) => {
-    setTimeline(extracted);
-    setLoopStartMeasure(1);
-    setLoopEndMeasure(Math.min(2, Math.max(1, extracted.measureCount)));
-
-    const fsm = new WaitModeFsm(extracted.events, {
-      requiredConsecutiveFrames: 3,
-      difficulty: 'standard',
-    });
-    waitFsmRef.current = fsm;
-    const firstTarget = fsm.getCurrentTarget();
-    setWaitTarget(firstTarget);
-    setWaitIndex(0);
-    setWaitStreak(0);
-    setWaitCompleted(extracted.events.length === 0);
-    setLiveHighlights(firstTarget?.positions ?? []);
+  const resetPlayAlongScore = useCallback(() => {
+    playAlongJudgmentsRef.current = [];
+    judgedEventIdsRef.current.clear();
+    lastAudioOnsetEpochMsRef.current = null;
+    setLastJudgmentText('—');
+    setScoreSummary(null);
   }, []);
+
+  const applyScoreTimeline = useCallback(
+    (extracted: ExtractedScoreTimeline) => {
+      setTimeline(extracted);
+      setLoopStartMeasure(1);
+      setLoopEndMeasure(Math.min(2, Math.max(1, extracted.measureCount)));
+      resetPlayAlongScore();
+
+      const fsm = new WaitModeFsm(extracted.events, {
+        requiredConsecutiveFrames: 3,
+        difficulty: difficultyTier,
+      });
+      waitFsmRef.current = fsm;
+      const firstTarget = fsm.getCurrentTarget();
+      setWaitTarget(firstTarget);
+      setWaitIndex(0);
+      setWaitStreak(0);
+      setWaitCompleted(extracted.events.length === 0);
+      setLiveHighlights(firstTarget?.positions ?? []);
+    },
+    [difficultyTier, resetPlayAlongScore],
+  );
+
+  // Sync difficulty tier to active WaitModeFsm
+  useEffect(() => {
+    waitFsmRef.current?.setDifficulty(difficultyTier);
+  }, [difficultyTier]);
 
   // Initialize alphaTab AlphaTabController once on mount & dispose strictly on unmount
   useEffect(() => {
@@ -142,15 +194,22 @@ export function TabPracticeStudio({ leftHanded, onPlayPreviewNote }: TabPractice
           setIsPlaying(playing);
         },
         onPositionTick: (currentTick, currentTimeMs) => {
+          currentTimeMsRef.current = currentTimeMs;
           if (tickReadoutRef.current) {
             tickReadoutRef.current.textContent = `Tick ${Math.round(currentTick)} · ${(currentTimeMs / 1000).toFixed(1)}s`;
           }
         },
         onLoopWrapped: () => {
+          const liveAcc =
+            playAlongJudgmentsRef.current.length > 0
+              ? summarizeSession(playAlongJudgmentsRef.current).accuracyPct
+              : speedTrainerStateRef.current.simAccuracy;
+
+          playAlongJudgmentsRef.current = [];
+          judgedEventIdsRef.current.clear();
+
           if (!speedTrainerStateRef.current.enabled) return;
-          const stepResult = speedTrainerFsmRef.current.recordLoopResult(
-            speedTrainerStateRef.current.simAccuracy,
-          );
+          const stepResult = speedTrainerFsmRef.current.recordLoopResult(liveAcc);
           setTrainerLoops({
             completed: stepResult.completedLoops,
             passed: stepResult.passedLoops,
@@ -250,9 +309,103 @@ export function TabPracticeStudio({ leftHanded, onPlayPreviewNote }: TabPractice
     trainerPassPct,
   ]);
 
+  // Wire Live Acoustic Microphone into Wait Mode (real-time 3-frame unlock)
+  useEffect(() => {
+    if (!mic.isRunning || mode !== 'wait') return;
+
+    let lastStreakReported = -1;
+    return mic.subscribePitchFrames((frame) => {
+      const fsm = waitFsmRef.current;
+      if (!fsm || fsm.isCompleted()) return;
+
+      const res = fsm.processFrame({
+        detectedMidi: !frame.isSilent && frame.midi > 0 ? [frame.midi] : [],
+        centsOffsets: [frame.cents],
+        clarity: frame.clarity,
+      });
+
+      if (res.unlocked) {
+        lastStreakReported = 0;
+        setWaitStreak(0);
+        setWaitIndex(res.currentIndex);
+        setWaitTarget(res.currentTarget);
+        setWaitCompleted(res.completed);
+        if (res.currentTarget) {
+          controllerRef.current?.jumpToTick(res.currentTarget.tickStart);
+          setLiveHighlights(res.currentTarget.positions);
+          setVirtualStatus(
+            `Mic mở khóa! Tiếp theo (${res.currentIndex + 1}/${fsm.getTotalEvents()}): ${res.currentTarget.label}`,
+          );
+        } else {
+          setLiveHighlights([]);
+          setVirtualStatus('Hoàn thành toàn bộ bài tập bằng Micro Acoustic!');
+        }
+      } else if (res.consecutiveValidFrames !== lastStreakReported) {
+        lastStreakReported = res.consecutiveValidFrames;
+        setWaitStreak(res.consecutiveValidFrames);
+      }
+    });
+  }, [mic, mode]);
+
+  // Wire Live Acoustic Microphone Onsets into Play-Along Mode Scoring
+  useEffect(() => {
+    if (!mic.isRunning || mode !== 'play-along' || !isPlaying || !timeline) return;
+
+    return mic.subscribeNoteOnsets((onset) => {
+      // Map score event tickStart to expected time in ms using current tempo & speedPct
+      const effectiveBpm = Math.max(30, (timeline.tempoBpm * speedPct) / 100);
+      const msPerTick = 60_000 / (effectiveBpm * 960);
+
+      // Compensate onset timestamp against current alphaTab playback clock
+      const rawDeltaSec = onset.onsetSec - onset.compensatedOnsetSec;
+      const estimatedHitTimeMs = Math.max(
+        0,
+        currentTimeMsRef.current - rawDeltaSec * 1000,
+      );
+
+      let nearestEvent: WaitTargetEvent | null = null;
+      let nearestTimeMs = 0;
+      let minAbsDiff = Number.POSITIVE_INFINITY;
+
+      for (const ev of timeline.events) {
+        if (judgedEventIdsRef.current.has(ev.id)) continue;
+        const evTimeMs = ev.tickStart * msPerTick;
+        const diff = Math.abs(evTimeMs - estimatedHitTimeMs);
+        if (diff < minAbsDiff) {
+          minAbsDiff = diff;
+          nearestEvent = ev;
+          nearestTimeMs = evTimeMs;
+        }
+      }
+
+      if (!nearestEvent || minAbsDiff > 350) return;
+
+      judgedEventIdsRef.current.add(nearestEvent.id);
+      const judgment = evaluateNoteHit({
+        eventId: nearestEvent.id,
+        measureIndex: nearestEvent.measureIndex,
+        expectedMidi: nearestEvent.expectedMidi[0] ?? 0,
+        expectedTimeMs: nearestTimeMs,
+        detectedMidi: onset.midi,
+        detectedTimeMs: estimatedHitTimeMs,
+        pitchErrorCents: onset.cents,
+        difficulty: difficultyTier,
+      });
+
+      playAlongJudgmentsRef.current.push(judgment);
+      const summary = summarizeSession(playAlongJudgmentsRef.current);
+      setLastJudgmentText(
+        `${judgment.label.toUpperCase()} (${onset.noteName}, ${judgment.timingDeltaMs >= 0 ? '+' : ''}${Math.round(judgment.timingDeltaMs)} ms)`,
+      );
+      setScoreSummary(summary);
+    });
+  }, [mic, mode, isPlaying, timeline, speedPct, difficultyTier]);
+
   const handleModeChange = (nextMode: PlaybackMode) => {
     setMode(nextMode);
+    resetPlayAlongScore();
     if (nextMode === 'play-along') {
+      // Acoustic Bleed protection: mute sample guitar track by default
       setMuteGuitarTrack(true);
     } else if (nextMode === 'listen') {
       setMuteGuitarTrack(false);
@@ -336,7 +489,7 @@ export function TabPracticeStudio({ leftHanded, onPlayPreviewNote }: TabPractice
     };
   }, [mode, handleVirtualMidiInput]);
 
-  // Optional Web MIDI input listener if supported by browser
+  // Optional Web MIDI input listener
   useEffect(() => {
     if (typeof navigator.requestMIDIAccess !== 'function') return;
 
@@ -361,7 +514,7 @@ export function TabPracticeStudio({ leftHanded, onPlayPreviewNote }: TabPractice
         });
       })
       .catch(() => {
-        // Web MIDI permission denied or unavailable; keyboard/fretboard virtual input stays active
+        // Web MIDI permission denied or unavailable
       });
 
     return () => {
@@ -388,12 +541,42 @@ export function TabPracticeStudio({ leftHanded, onPlayPreviewNote }: TabPractice
       <section className="panel" aria-labelledby="score-loader-heading">
         <div className="panel-header">
           <h2 id="score-loader-heading">
-            Trình đọc bản nhạc alphaTab &amp; Built-in Starter Pack
+            Trình đọc bản nhạc alphaTab &amp; Acoustic Scoring (v1.0)
           </h2>
-          <span className="status-pill" data-status={playerReady ? 'ready' : 'idle'}>
-            {playerReady ? 'alphaTab Ready' : 'Initializing...'}
-          </span>
+          <div className="action-buttons">
+            <span className="status-pill" data-status={quickTunePassed ? 'ready' : 'idle'}>
+              {quickTunePassed ? '6 dây chuẩn' : 'Chưa check dây'}
+            </span>
+            <button type="button" onClick={onOpenTunerView}>
+              Tuner / Hiệu chuẩn ({audioLatencyMs} ms)
+            </button>
+            <button
+              type="button"
+              className={mic.isRunning ? 'danger-btn' : 'primary-btn'}
+              onClick={() => {
+                if (mic.isRunning) {
+                  mic.stopMic();
+                } else {
+                  void mic.startMic();
+                }
+              }}
+            >
+              {mic.isRunning ? 'Tắt Micro' : 'Bật Micro Acoustic'}
+            </button>
+          </div>
         </div>
+
+        {isBluetoothSuspected && mode === 'play-along' && (
+          <p role="alert" className="error-banner">
+            Độ trễ hiệu chuẩn đang ở mức cao ({audioLatencyMs} ms &gt; 120 ms, nghi ngờ Bluetooth). Hãy dùng tai nghe có dây để chấm điểm Play-Along chính xác.
+          </p>
+        )}
+
+        {mic.micError && (
+          <p role="alert" className="error-banner">
+            {mic.micError}
+          </p>
+        )}
 
         {loadError && (
           <p role="alert" className="error-banner">
@@ -435,6 +618,21 @@ export function TabPracticeStudio({ leftHanded, onPlayPreviewNote }: TabPractice
               <option value="play-along">Play-Along (Chấm theo nhịp)</option>
             </select>
           </div>
+
+          <div className="field">
+            <label htmlFor="difficulty-tier-select">Mức độ khó chấm điểm</label>
+            <select
+              id="difficulty-tier-select"
+              value={difficultyTier}
+              onChange={(e) => onChangeDifficultyTier(e.target.value as DifficultyTier)}
+            >
+              {(Object.keys(DIFFICULTY_LABELS) as DifficultyTier[]).map((tier) => (
+                <option key={tier} value={tier}>
+                  {DIFFICULTY_LABELS[tier]}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div className="controls-row studio-transport-row">
@@ -447,6 +645,9 @@ export function TabPracticeStudio({ leftHanded, onPlayPreviewNote }: TabPractice
                 if (isPlaying) {
                   controllerRef.current?.pause();
                 } else {
+                  if (mode === 'play-along') {
+                    resetPlayAlongScore();
+                  }
                   controllerRef.current?.play(mode);
                 }
               }}
@@ -457,6 +658,7 @@ export function TabPracticeStudio({ leftHanded, onPlayPreviewNote }: TabPractice
               type="button"
               onClick={() => {
                 controllerRef.current?.stop();
+                resetPlayAlongScore();
                 waitFsmRef.current?.reset();
                 const first = waitFsmRef.current?.getCurrentTarget() ?? null;
                 setWaitTarget(first);
@@ -519,6 +721,29 @@ export function TabPracticeStudio({ leftHanded, onPlayPreviewNote }: TabPractice
             </label>
           </div>
         </div>
+
+        {mode === 'play-along' && (
+          <div className="scoring-hud">
+            <div>
+              <strong>Play-Along HUD:</strong> {lastJudgmentText}
+            </div>
+            <div>
+              {scoreSummary ? (
+                <span>
+                  Chính xác: <strong>{scoreSummary.accuracyPct}%</strong> &bull; Perfect:{' '}
+                  {scoreSummary.perfectCount} &bull; Good: {scoreSummary.goodCount} &bull; Miss:{' '}
+                  {scoreSummary.missCount}
+                  {scoreSummary.problemMeasures.length > 0 &&
+                    ` · Ô nhịp cần ôn: ${scoreSummary.problemMeasures.map((m) => m + 1).join(', ')}`}
+                </span>
+              ) : (
+                <span className="muted-text">
+                  Khuyên dùng tai nghe có dây. Bấm Phát Tab và gảy theo nhịp để chấm điểm.
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="two-col-grid studio-subpanels">
           <div className="subpanel">
@@ -632,7 +857,7 @@ export function TabPracticeStudio({ leftHanded, onPlayPreviewNote }: TabPractice
           </div>
 
           <div className="subpanel">
-            <h3>Wait Mode (Virtual Keyboard / MIDI / Fretboard)</h3>
+            <h3>Wait Mode (Acoustic Mic / Virtual Input)</h3>
             <p className="muted-text">
               Sự kiện: <strong>{Math.min(waitIndex + 1, Math.max(1, totalWaitEvents))} / {totalWaitEvents}</strong> &bull; Mục tiêu:{' '}
               <strong>{waitCompleted ? 'Hoàn tất!' : waitTarget?.label ?? '—'}</strong> &bull; Streak: <strong>{waitStreak} / 3</strong>
@@ -690,7 +915,7 @@ export function TabPracticeStudio({ leftHanded, onPlayPreviewNote }: TabPractice
               </button>
             </div>
             <p className="muted-text" style={{ marginTop: '0.5rem' }}>
-              {virtualStatus} &bull; Phím tắt (khi bật Wait Mode): <code>A S D F G H J K</code> hoặc bấm trực tiếp cần đàn.
+              {virtualStatus} &bull; Phím tắt: <code>A S D F G H J K</code> hoặc gảy trực tiếp vào Mic.
             </p>
           </div>
         </div>
