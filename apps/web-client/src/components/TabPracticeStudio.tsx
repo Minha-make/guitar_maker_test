@@ -25,6 +25,7 @@ import {
 } from '@guitar/tab-engine';
 import type { MicEngineHandle } from '../audio/useMicEngine.js';
 import { STARTER_PACK_EXERCISES } from '../starter-pack/catalog.js';
+import { usePracticeStore } from '../store/usePracticeStore.js';
 import { Fretboard } from './Fretboard.js';
 
 interface TabPracticeStudioProps {
@@ -92,6 +93,16 @@ export function TabPracticeStudio({
   const [selectedStarterId, setSelectedStarterId] = useState<string>(
     STARTER_PACK_EXERCISES[0]!.id,
   );
+  const pendingTabSongId = usePracticeStore((s) => s.pendingTabSongId);
+  const clearPendingTabSong = usePracticeStore((s) => s.clearPendingTabSong);
+
+  useEffect(() => {
+    if (!pendingTabSongId) return;
+    if (STARTER_PACK_EXERCISES.some((e) => e.id === pendingTabSongId)) {
+      setSelectedStarterId(pendingTabSongId);
+    }
+    clearPendingTabSong();
+  }, [pendingTabSongId, clearPendingTabSong]);
   const [scoreSourceLabel, setScoreSourceLabel] = useState<string>(
     STARTER_PACK_EXERCISES[0]!.title,
   );

@@ -38,6 +38,9 @@ export interface ChordMasteryRecord {
   attemptCount: number;
   avgTransitionMs: number;
   lastPracticedAt: string;
+  completedLevels?: number[];
+  isLearned?: boolean;
+  bestLevelAccuracy?: Record<number, number>;
 }
 
 export interface RecordingRecord {
@@ -80,6 +83,12 @@ export interface LocalProgressRepository {
     correct: boolean,
     transitionMs?: number,
   ): Promise<ChordMasteryRecord>;
+  recordChordLevelCompletion(
+    chordName: string,
+    level: 1 | 2 | 3 | 4,
+    accuracyPct: number,
+  ): Promise<ChordMasteryRecord>;
+  setChordLearned(chordName: string, learned: boolean): Promise<ChordMasteryRecord>;
   listChordMastery(): Promise<ChordMasteryRecord[]>;
   saveDeviceProfile(profile: DeviceProfileRecord): Promise<void>;
   getLatestDeviceProfile(): Promise<DeviceProfileRecord | null>;
@@ -93,6 +102,9 @@ export interface LocalProgressRepository {
 export function createLocalProgressRepository(dbName?: string): LocalProgressRepository {
   const hasIndexedDb = typeof globalThis.indexedDB !== 'undefined';
   const db = hasIndexedDb ? new GuitarLocalDatabase(dbName) : null;
+  const memoryChords = new Map<string, ChordMasteryRecord>();
+  const memorySessions: PracticeSessionRecord[] = [];
+  const memoryProfiles: DeviceProfileRecord[] = [];
 
   return {
     isAvailable(): boolean {
@@ -100,12 +112,21 @@ export function createLocalProgressRepository(dbName?: string): LocalProgressRep
     },
 
     async savePracticeSession(session: PracticeSessionRecord): Promise<void> {
-      if (!db) return;
+      if (!db) {
+        const idx = memorySessions.findIndex((s) => s.id === session.id);
+        if (idx >= 0) memorySessions[idx] = session;
+        else memorySessions.push(session);
+        return;
+      }
       await db.practice_sessions.put(session);
     },
 
     async listPracticeSessions(limit = 50): Promise<PracticeSessionRecord[]> {
-      if (!db) return [];
+      if (!db) {
+        return [...memorySessions]
+          .sort((a, b) => b.playedAt.localeCompare(a.playedAt))
+          .slice(0, limit);
+      }
       const rows = await db.practice_sessions.orderBy('playedAt').reverse().limit(limit).toArray();
       return rows;
     },
@@ -116,17 +137,7 @@ export function createLocalProgressRepository(dbName?: string): LocalProgressRep
       transitionMs?: number,
     ): Promise<ChordMasteryRecord> {
       const now = new Date().toISOString();
-      if (!db) {
-        return {
-          chordName,
-          correctCount: correct ? 1 : 0,
-          attemptCount: 1,
-          avgTransitionMs: transitionMs ?? 0,
-          lastPracticedAt: now,
-        };
-      }
-
-      const existing = await db.chord_mastery.get(chordName);
+      const existing = db ? await db.chord_mastery.get(chordName) : memoryChords.get(chordName);
       const prevCorrect = existing?.correctCount ?? 0;
       const prevAttempts = existing?.attemptCount ?? 0;
       const prevAvg = existing?.avgTransitionMs ?? 0;
@@ -141,28 +152,113 @@ export function createLocalProgressRepository(dbName?: string): LocalProgressRep
           : prevAvg;
 
       const updated: ChordMasteryRecord = {
+        ...existing,
         chordName,
         correctCount: nextCorrect,
         attemptCount: nextAttempts,
         avgTransitionMs: nextAvg,
         lastPracticedAt: now,
       };
-      await db.chord_mastery.put(updated);
+      if (db) {
+        await db.chord_mastery.put(updated);
+      } else {
+        memoryChords.set(chordName, updated);
+      }
+      return updated;
+    },
+
+    async recordChordLevelCompletion(
+      chordName: string,
+      level: 1 | 2 | 3 | 4,
+      accuracyPct: number,
+    ): Promise<ChordMasteryRecord> {
+      const now = new Date().toISOString();
+      const existing = db ? await db.chord_mastery.get(chordName) : memoryChords.get(chordName);
+
+      const levelSet = new Set<number>(existing?.completedLevels ?? []);
+      levelSet.add(level);
+      const completedLevels = [...levelSet]
+        .filter((lv) => lv === 1 || lv === 2 || lv === 3 || lv === 4)
+        .sort((a, b) => a - b);
+
+      const cleanAccuracy = Math.max(0, Math.min(100, Math.round(accuracyPct)));
+      const prevBestMap = existing?.bestLevelAccuracy ?? {};
+      const bestLevelAccuracy: Record<number, number> = {
+        ...prevBestMap,
+        [level]: Math.max(prevBestMap[level] ?? 0, cleanAccuracy),
+      };
+
+      const isLearned =
+        Boolean(existing?.isLearned) || (levelSet.has(1) && levelSet.has(2));
+
+      const updated: ChordMasteryRecord = {
+        chordName,
+        correctCount: (existing?.correctCount ?? 0) + 1,
+        attemptCount: (existing?.attemptCount ?? 0) + 1,
+        avgTransitionMs: existing?.avgTransitionMs ?? 0,
+        lastPracticedAt: now,
+        completedLevels,
+        isLearned,
+        bestLevelAccuracy,
+      };
+
+      if (db) {
+        await db.chord_mastery.put(updated);
+      } else {
+        memoryChords.set(chordName, updated);
+      }
+      return updated;
+    },
+
+    async setChordLearned(chordName: string, learned: boolean): Promise<ChordMasteryRecord> {
+      const now = new Date().toISOString();
+      const existing = db ? await db.chord_mastery.get(chordName) : memoryChords.get(chordName);
+
+      const updated: ChordMasteryRecord = {
+        chordName,
+        correctCount: existing?.correctCount ?? 0,
+        attemptCount: existing?.attemptCount ?? 0,
+        avgTransitionMs: existing?.avgTransitionMs ?? 0,
+        lastPracticedAt: existing?.lastPracticedAt ?? now,
+        completedLevels: existing?.completedLevels ?? [],
+        bestLevelAccuracy: existing?.bestLevelAccuracy ?? {},
+        isLearned: learned,
+      };
+
+      if (db) {
+        await db.chord_mastery.put(updated);
+      } else {
+        memoryChords.set(chordName, updated);
+      }
       return updated;
     },
 
     async listChordMastery(): Promise<ChordMasteryRecord[]> {
-      if (!db) return [];
+      if (!db) {
+        return [...memoryChords.values()].sort((a, b) =>
+          a.chordName.localeCompare(b.chordName),
+        );
+      }
       return db.chord_mastery.orderBy('chordName').toArray();
     },
 
     async saveDeviceProfile(profile: DeviceProfileRecord): Promise<void> {
-      if (!db) return;
+      if (!db) {
+        const idx = memoryProfiles.findIndex((p) => p.id === profile.id);
+        if (idx >= 0) memoryProfiles[idx] = profile;
+        else memoryProfiles.push(profile);
+        return;
+      }
       await db.device_profiles.put(profile);
     },
 
     async getLatestDeviceProfile(): Promise<DeviceProfileRecord | null> {
-      if (!db) return null;
+      if (!db) {
+        const sorted = [...memoryProfiles].sort((a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt),
+        );
+        return sorted[0] ?? null;
+      }
       const rows = await db.device_profiles.orderBy('updatedAt').reverse().limit(1).toArray();
       return rows[0] ?? null;
     },
@@ -189,9 +285,11 @@ export function createLocalProgressRepository(dbName?: string): LocalProgressRep
     },
 
     async exportBackupJson(): Promise<string> {
-      const deviceProfiles = db ? await db.device_profiles.toArray() : [];
-      const practiceSessions = db ? await db.practice_sessions.toArray() : [];
-      const chordMastery = db ? await db.chord_mastery.toArray() : [];
+      const deviceProfiles = db ? await db.device_profiles.toArray() : [...memoryProfiles];
+      const practiceSessions = db
+        ? await db.practice_sessions.toArray()
+        : [...memorySessions];
+      const chordMastery = db ? await db.chord_mastery.toArray() : [...memoryChords.values()];
 
       const envelope: BackupEnvelope = {
         schemaVersion: 1,
@@ -240,6 +338,20 @@ export function createLocalProgressRepository(dbName?: string): LocalProgressRep
             }
           },
         );
+      } else {
+        for (const prof of parsed.deviceProfiles!) {
+          const idx = memoryProfiles.findIndex((p) => p.id === prof.id);
+          if (idx >= 0) memoryProfiles[idx] = prof;
+          else memoryProfiles.push(prof);
+        }
+        for (const sess of parsed.practiceSessions as unknown as PracticeSessionRecord[]) {
+          const idx = memorySessions.findIndex((s) => s.id === sess.id);
+          if (idx >= 0) memorySessions[idx] = sess;
+          else memorySessions.push(sess);
+        }
+        for (const chord of parsed.chordMastery as unknown as ChordMasteryRecord[]) {
+          memoryChords.set(chord.chordName, chord);
+        }
       }
 
       return {

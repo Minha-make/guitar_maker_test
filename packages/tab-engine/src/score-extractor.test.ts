@@ -9,9 +9,9 @@ const STARTER_DIR = resolve(ROOT_DIR, 'apps/web-client/public/starter-pack');
 const SCORES_DIR = resolve(ROOT_DIR, 'test-fixtures/scores');
 
 describe('@guitar/tab-engine Phase 2 score parsing & timeline extraction', () => {
-  it('parses all 8 Built-in Starter Pack MusicXML scores without errors', () => {
+  it('parses all 17 Built-in Starter Pack MusicXML scores without errors', () => {
     const files = readdirSync(STARTER_DIR).filter((f) => f.endsWith('.musicxml')).sort();
-    expect(files.length).toBe(8);
+    expect(files.length).toBe(17);
 
     for (const file of files) {
       const bytes = new Uint8Array(readFileSync(resolve(STARTER_DIR, file)));

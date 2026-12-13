@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ALTERNATE_TUNINGS,
   CAGED_SHAPES,
@@ -6,19 +6,28 @@ import {
   COMMON_SCALE_TYPES,
   getCagedShapes,
   getChordVoicings,
+  parseChordDisplayNameToKeySuffix,
   type CagedShapeName,
+  type ChordExerciseLevelNumber,
   type CommonScaleType,
+  type RecommendedSongEntry,
   type TuningPresetKey,
 } from '@guitar/music-core';
+import {
+  createLocalProgressRepository,
+  type ChordMasteryRecord,
+} from '@guitar/platform-adapter';
 import { useAudioEngine } from './audio/useAudioEngine.js';
 import { useMicEngine } from './audio/useMicEngine.js';
 import { CalibrationWizard } from './components/CalibrationWizard.js';
+import { ChordExercisePanel } from './components/ChordExercisePanel.js';
 import { ChordLibrary } from './components/ChordLibrary.js';
 import { ChromaticTuner } from './components/ChromaticTuner.js';
 import { Fretboard } from './components/Fretboard.js';
 import { MetronomePanel } from './components/MetronomePanel.js';
 import { PracticeTipsBanner } from './components/PracticeTipsBanner.js';
 import { ProgressDashboard } from './components/ProgressDashboard.js';
+import { SongRecommendationsPanel } from './components/SongRecommendationsPanel.js';
 import { StrummingAndDrills } from './components/StrummingAndDrills.js';
 import { TabPracticeStudio } from './components/TabPracticeStudio.js';
 import { getActiveTuning, usePracticeStore } from './store/usePracticeStore.js';
@@ -49,6 +58,8 @@ export function App() {
   const [activeView, setActiveView] = useState<ActiveView>('studio');
   const [theme, setTheme] = useState<ThemeMode>(loadInitialTheme);
   const [dashboardRefreshToken, setDashboardRefreshToken] = useState<number>(0);
+  const [chordMasteryRecords, setChordMasteryRecords] = useState<readonly ChordMasteryRecord[]>([]);
+  const progressRepo = useMemo(() => createLocalProgressRepository(), []);
 
   // Scale & CAGED Explorer state
   const [showCagedExplorer, setShowCagedExplorer] = useState<boolean>(false);
@@ -99,7 +110,18 @@ export function App() {
     setCalibrationProfile,
     setDifficultyTier,
     setQuickTunePassed,
+    requestOpenTabSong,
+    requestOpenStrumLaunch,
   } = usePracticeStore();
+
+  const loadChordMastery = useCallback(async () => {
+    const records = await progressRepo.listChordMastery();
+    setChordMasteryRecords(records);
+  }, [progressRepo]);
+
+  useEffect(() => {
+    void loadChordMastery();
+  }, [loadChordMastery, dashboardRefreshToken]);
 
   const audio = useAudioEngine();
   const mic = useMicEngine();
@@ -129,6 +151,77 @@ export function App() {
   }, [showCagedExplorer, cagedShapes, selectedCagedShape]);
 
   const bumpDashboard = () => setDashboardRefreshToken((n) => n + 1);
+
+  const selectedChordMastery = useMemo(() => {
+    if (!activeVoicing) return null;
+    return chordMasteryRecords.find((r) => r.chordName === activeVoicing.displayName) ?? null;
+  }, [activeVoicing, chordMasteryRecords]);
+
+  const handleCompleteChordLevel = useCallback(
+    async (chordName: string, level: ChordExerciseLevelNumber, accuracyPct: number) => {
+      await progressRepo.recordChordLevelCompletion(chordName, level, accuracyPct);
+      await loadChordMastery();
+      bumpDashboard();
+    },
+    [progressRepo, loadChordMastery],
+  );
+
+  const handleToggleChordLearned = useCallback(
+    async (chordName: string, learned: boolean) => {
+      await progressRepo.setChordLearned(chordName, learned);
+      await loadChordMastery();
+      bumpDashboard();
+    },
+    [progressRepo, loadChordMastery],
+  );
+
+  const handleSelectChordToLearn = useCallback(
+    (chordName: string) => {
+      const { key, suffix } = parseChordDisplayNameToKeySuffix(chordName);
+      setSelectedChord(key, suffix);
+      setShowCagedExplorer(false);
+      setActiveView('lab');
+      window.setTimeout(() => {
+        document.getElementById('chord-exercise-heading')?.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+    },
+    [setSelectedChord],
+  );
+
+  const handleOpenSongInTabStudio = useCallback(
+    (starterPackId: string) => {
+      requestOpenTabSong(starterPackId);
+      setActiveView('studio');
+    },
+    [requestOpenTabSong],
+  );
+
+  const handleOpenSongInStrumTrainer = useCallback(
+    (song: RecommendedSongEntry) => {
+      requestOpenStrumLaunch({
+        title: song.title,
+        chords: song.progressionChords,
+        patternId: song.strummingPatternId,
+        bpm: song.tempoBpm,
+      });
+      setActiveView('strum');
+    },
+    [requestOpenStrumLaunch],
+  );
+
+  const handleLaunchLevel4Drill = useCallback(
+    (chordA: string, chordB: string) => {
+      requestOpenStrumLaunch({
+        title: `Chuyển ${chordA} ↔ ${chordB}`,
+        chords: [chordA, chordB],
+        patternId: 'ballad-4-4',
+        bpm: 75,
+        drillPair: [chordA, chordB],
+      });
+      setActiveView('strum');
+    },
+    [requestOpenStrumLaunch],
+  );
 
   return (
     <div className="app-shell">
@@ -442,6 +535,30 @@ export function App() {
               onPlayChord={(notes, dir, arp) => {
                 void audio.playChordVoicing(notes, dir, arp);
               }}
+            />
+
+            <ChordExercisePanel
+              voicing={activeVoicing}
+              difficultyTier={difficultyTier}
+              mic={mic}
+              masteryRecord={selectedChordMastery}
+              onPlayNote={(midi) => {
+                void audio.playFretNote(midi);
+              }}
+              onPlayChord={(notes, dir, arp) => {
+                void audio.playChordVoicing(notes, dir, arp);
+              }}
+              onCompleteLevel={handleCompleteChordLevel}
+              onToggleLearned={handleToggleChordLearned}
+              onLaunchLevel4Drill={handleLaunchLevel4Drill}
+            />
+
+            <SongRecommendationsPanel
+              masteryRecords={chordMasteryRecords}
+              onToggleChordLearned={handleToggleChordLearned}
+              onSelectChordToLearn={handleSelectChordToLearn}
+              onOpenSongInTabStudio={handleOpenSongInTabStudio}
+              onOpenSongInStrumTrainer={handleOpenSongInStrumTrainer}
             />
 
             <MetronomePanel

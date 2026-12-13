@@ -98,3 +98,26 @@ export {
   type CagedShapeName,
   type CagedShapeView,
 } from './caged.js';
+
+export {
+  CORE_LEARNABLE_CHORDS,
+  buildChordCurriculum,
+  evaluateChordLearningState,
+  getCompanionChords,
+  parseChordDisplayNameToKeySuffix,
+  type ChordArpeggioStringTarget,
+  type ChordCurriculum,
+  type ChordExerciseLevelNumber,
+  type ChordLearningRecordLike,
+  type ChordLearningStatus,
+  type ChordLevelExercise,
+} from './chord-curriculum.js';
+
+export {
+  ACOUSTIC_SONG_CATALOG,
+  recommendSongsByLearnedChords,
+  type NextChordSuggestion,
+  type RecommendedSongEntry,
+  type SongRecommendationMatch,
+  type SongRecommendationResult,
+} from './song-recommender.js';

@@ -1177,12 +1177,360 @@ button:disabled {
   .tips-banner,
   .chord-diagram-card,
   .finger-step-item,
-  .quick-chord-pill {
+  .quick-chord-pill,
+  .level-tab-btn,
+  .arpeggio-string-card,
+  .song-rec-card,
+  .learned-chord-chip {
     border: 1px solid CanvasText;
   }
 
   .nav-tab.is-active,
-  .quick-chord-pill.is-active {
+  .quick-chord-pill.is-active,
+  .level-tab-btn.is-active {
     outline: 2px solid Highlight;
   }
+}
+
+/* ===================================================================== */
+/* Per-Chord 4-Level Exercises & Learned-Chord Song Recommendations        */
+/* ===================================================================== */
+
+.secondary-active-btn {
+  border-color: var(--success);
+  background: var(--success-bg);
+  color: var(--success);
+  font-weight: 700;
+}
+
+.success-banner {
+  margin: 0.75rem 0 0;
+  padding: 0.65rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid var(--success);
+  background: var(--success-bg);
+  color: var(--success);
+  font-weight: 600;
+}
+
+.level-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 0.65rem;
+  margin-top: 0.9rem;
+}
+
+.level-tab-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.level-tab-btn:hover {
+  border-color: var(--brand);
+  transform: translateY(-1px);
+}
+
+.level-tab-btn.is-active {
+  border-color: var(--brand);
+  background: color-mix(in oklab, var(--brand) 12%, var(--bg-surface));
+  box-shadow: 0 2px 8px rgba(15, 118, 110, 0.14);
+}
+
+.level-tab-btn.is-completed:not(.is-active) {
+  border-color: color-mix(in oklab, var(--success) 55%, var(--border-color));
+  background: color-mix(in oklab, var(--success-bg) 50%, var(--bg-surface));
+}
+
+.level-tab-top {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.level-tab-btn.is-active .level-tab-top strong,
+.level-tab-btn.is-completed .level-tab-top span {
+  color: var(--brand);
+}
+
+.level-tab-btn.is-completed .level-tab-top span {
+  color: var(--success);
+  font-weight: 700;
+}
+
+.level-tab-title {
+  font-size: 0.93rem;
+  font-weight: 700;
+}
+
+.level-exercise-body {
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+
+.exercise-objective {
+  font-size: 0.96rem;
+  color: var(--text-main);
+}
+
+.exercise-instructions {
+  margin: 0.55rem 0 0;
+  padding-left: 1.25rem;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.exercise-instructions li + li {
+  margin-top: 0.2rem;
+}
+
+.level-runner-box {
+  margin-top: 0.95rem;
+  padding: 0.9rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+}
+
+.arpeggio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 0.65rem;
+}
+
+.arpeggio-string-card {
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+
+.arpeggio-string-card.is-next {
+  border-color: var(--accent-amber);
+  background: color-mix(in oklab, var(--accent-amber-bg) 55%, var(--bg-surface));
+}
+
+.arpeggio-string-card.is-passed {
+  border-color: var(--success);
+  background: var(--success-bg);
+}
+
+.arpeggio-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.88rem;
+}
+
+.arpeggio-string-card.is-passed .arpeggio-card-head span {
+  color: var(--success);
+  font-weight: 700;
+}
+
+.arpeggio-card-meta {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin-top: 0.2rem;
+}
+
+.sustain-box {
+  padding: 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+
+.sustain-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+  margin-bottom: 0.5rem;
+}
+
+.sustain-meter-track {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--border-color);
+  overflow: hidden;
+}
+
+.sustain-meter-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--brand), var(--success));
+  transition: width 60ms linear;
+}
+
+.companion-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 0.75rem;
+}
+
+.companion-card {
+  padding: 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.companion-pair-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--brand);
+}
+
+/* Song Recommendations Panel */
+.learned-chords-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+
+.learned-chord-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.38rem 0.68rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.learned-chord-chip small {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.learned-chord-chip.is-learned {
+  border-color: var(--success);
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.learned-chord-chip.is-learned small {
+  color: var(--success);
+}
+
+.next-chord-callout {
+  margin-top: 0.85rem;
+  padding: 0.8rem 1rem;
+  border-radius: 12px;
+  border: 1px solid color-mix(in oklab, var(--accent-amber) 45%, var(--border-color));
+  background: var(--accent-amber-bg);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.song-rec-section {
+  margin-top: 1.15rem;
+}
+
+.song-rec-section h3 {
+  margin: 0 0 0.65rem;
+  font-size: 1rem;
+}
+
+.song-rec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
+  gap: 0.85rem;
+}
+
+.song-rec-card {
+  padding: 0.9rem;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+}
+
+.song-rec-card.is-ready {
+  border-color: color-mix(in oklab, var(--success) 55%, var(--border-color));
+  background: color-mix(in oklab, var(--success-bg) 35%, var(--bg-surface));
+}
+
+.song-rec-card.is-almost {
+  border-color: color-mix(in oklab, var(--accent-amber) 50%, var(--border-color));
+  background: color-mix(in oklab, var(--accent-amber-bg) 30%, var(--bg-surface));
+}
+
+.song-rec-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+}
+
+.song-rec-card h4 {
+  margin: 0.45rem 0 0.25rem;
+  font-size: 0.98rem;
+}
+
+.song-rec-card p {
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+.song-chord-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+}
+
+.song-chord-pill {
+  padding: 0.2rem 0.52rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.song-chord-pill.is-matched {
+  background: var(--success-bg);
+  color: var(--success);
+  border: 1px solid color-mix(in oklab, var(--success) 45%, transparent);
+}
+
+.song-chord-pill.is-missing {
+  background: var(--accent-amber-bg);
+  color: var(--accent-amber);
+  border: 1px solid color-mix(in oklab, var(--accent-amber) 45%, transparent);
 }

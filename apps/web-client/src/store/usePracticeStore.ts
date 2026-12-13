@@ -62,6 +62,14 @@ function saveCalibrationToStorage(cal: PersistedCalibration): void {
   }
 }
 
+export interface PendingStrumLaunch {
+  title: string;
+  chords: readonly string[];
+  patternId: string;
+  bpm: number;
+  drillPair?: readonly [string, string];
+}
+
 export interface PracticeUiState {
   tuningPreset: TuningPresetKey;
   capo: number;
@@ -84,6 +92,10 @@ export interface PracticeUiState {
   difficultyTier: DifficultyTier;
   quickTunePassed: boolean;
 
+  // Cross-tab navigation presets (from Chord Exercises & Song Recommender)
+  pendingTabSongId: string | null;
+  pendingStrumLaunch: PendingStrumLaunch | null;
+
   setTuningPreset: (preset: TuningPresetKey) => void;
   setCapo: (capo: number) => void;
   setLeftHanded: (leftHanded: boolean) => void;
@@ -99,6 +111,10 @@ export interface PracticeUiState {
   setCalibrationProfile: (patch: Partial<PersistedCalibration>) => void;
   setDifficultyTier: (tier: DifficultyTier) => void;
   setQuickTunePassed: (passed: boolean) => void;
+  requestOpenTabSong: (songId: string) => void;
+  clearPendingTabSong: () => void;
+  requestOpenStrumLaunch: (payload: PendingStrumLaunch) => void;
+  clearPendingStrumLaunch: () => void;
 }
 
 const initialCal = loadCalibrationFromStorage();
@@ -123,6 +139,8 @@ export const usePracticeStore = create<PracticeUiState>((set, get) => ({
   isBluetoothSuspected: initialCal.isBluetoothSuspected,
   difficultyTier: initialCal.difficultyTier,
   quickTunePassed: false,
+  pendingTabSongId: null,
+  pendingStrumLaunch: null,
 
   setTuningPreset: (tuningPreset) =>
     set({
@@ -193,6 +211,10 @@ export const usePracticeStore = create<PracticeUiState>((set, get) => ({
   },
 
   setQuickTunePassed: (quickTunePassed) => set({ quickTunePassed }),
+  requestOpenTabSong: (pendingTabSongId) => set({ pendingTabSongId }),
+  clearPendingTabSong: () => set({ pendingTabSongId: null }),
+  requestOpenStrumLaunch: (pendingStrumLaunch) => set({ pendingStrumLaunch }),
+  clearPendingStrumLaunch: () => set({ pendingStrumLaunch: null }),
 }));
 
 export function getActiveTuning(preset: TuningPresetKey) {

@@ -190,6 +190,44 @@ const b = (notes, duration = 2) => ({ notes, duration });
 mkdirSync(STARTER_DIR, { recursive: true });
 mkdirSync(SCORES_DIR, { recursive: true });
 
+const CHORD_VOICING_TAB = {
+  Em: [[0, 0], [1, 2], [2, 2], [3, 0], [4, 0], [5, 0]],
+  G: [[0, 3], [1, 2], [2, 0], [3, 0], [4, 0], [5, 3]],
+  C: [[1, 3], [2, 2], [3, 0], [4, 1], [5, 0]],
+  D: [[2, 0], [3, 2], [4, 3], [5, 2]],
+  Am: [[1, 0], [2, 2], [3, 2], [4, 1], [5, 0]],
+  A: [[1, 0], [2, 2], [3, 2], [4, 2], [5, 0]],
+  E: [[0, 0], [1, 2], [2, 2], [3, 1], [4, 0], [5, 0]],
+  Dm: [[2, 0], [3, 2], [4, 3], [5, 1]],
+};
+
+function make44ChordMeasure(chordName) {
+  const notes = CHORD_VOICING_TAB[chordName];
+  return [b(notes, 4), b(notes, 2), b(notes, 2)];
+}
+
+function make34WaltzMeasure(chordName) {
+  const notes = CHORD_VOICING_TAB[chordName];
+  const bass = [notes[0]];
+  const treble = notes.slice(1);
+  return [b(bass, 2), b(treble, 2), b(treble, 2)];
+}
+
+function make68SlowRockMeasure(chordName) {
+  const notes = CHORD_VOICING_TAB[chordName];
+  const hi = notes.length - 1;
+  const mid1 = Math.max(1, hi - 2);
+  const mid2 = Math.max(1, hi - 1);
+  return [
+    b([notes[0]], 1),
+    b([notes[mid1]], 1),
+    b([notes[mid2]], 1),
+    b([notes[hi]], 1),
+    b([notes[mid2]], 1),
+    b([notes[mid1]], 1),
+  ];
+}
+
 const starterFiles = [
   {
     file: '01-spider-walk-1234.musicxml',
@@ -294,6 +332,82 @@ const starterFiles = [
         [b([[0, 0]]), b([[2, 0]]), b([[3, 2]]), b([[4, 3]])],
         [b([[0, 5]]), b([[0, 3]]), b([[0, 2]]), b([[0, 0]])],
       ],
+    }),
+  },
+  {
+    file: '09-song-2chord-em-g.musicxml',
+    content: buildMusicXml({
+      title: '09. Điệu Ballad Khởi đầu (Em - G)',
+      tempoBpm: 72,
+      measures: ['Em', 'Em', 'G', 'G', 'Em', 'G', 'Em', 'G'].map(make44ChordMeasure),
+    }),
+  },
+  {
+    file: '10-song-2chord-am-c.musicxml',
+    content: buildMusicXml({
+      title: '10. Giai điệu Nhẹ nhàng (Am - C)',
+      tempoBpm: 76,
+      measures: ['Am', 'Am', 'C', 'C', 'Am', 'C', 'Am', 'C'].map(make44ChordMeasure),
+    }),
+  },
+  {
+    file: '11-song-2chord-g-d.musicxml',
+    content: buildMusicXml({
+      title: '11. Khúc Vui Lửa trại (G - D)',
+      tempoBpm: 80,
+      measures: ['G', 'G', 'D', 'D', 'G', 'D', 'G', 'D'].map(make44ChordMeasure),
+    }),
+  },
+  {
+    file: '12-song-3chord-g-c-d.musicxml',
+    content: buildMusicXml({
+      title: '12. Acoustic 3 Hợp âm Kinh điển (G - C - D)',
+      tempoBpm: 82,
+      measures: ['G', 'C', 'D', 'G'].map(make44ChordMeasure),
+    }),
+  },
+  {
+    file: '13-song-3chord-a-d-e.musicxml',
+    content: buildMusicXml({
+      title: '13. Nhịp Folk / Blues Sôi động (A - D - E)',
+      tempoBpm: 88,
+      measures: ['A', 'D', 'E', 'A'].map(make44ChordMeasure),
+    }),
+  },
+  {
+    file: '14-song-3chord-am-dm-e-waltz.musicxml',
+    content: buildMusicXml({
+      title: '14. Điệu Valse 3/4 Trữ tình (Am - Dm - E)',
+      tempoBpm: 84,
+      beatsPerBar: 3,
+      beatUnit: 4,
+      measures: ['Am', 'Dm', 'E', 'Am'].map(make34WaltzMeasure),
+    }),
+  },
+  {
+    file: '15-song-3chord-em-c-d-6-8.musicxml',
+    content: buildMusicXml({
+      title: '15. Slow Rock 6/8 Lắng đọng (Em - C - D)',
+      tempoBpm: 72,
+      beatsPerBar: 6,
+      beatUnit: 8,
+      measures: ['Em', 'C', 'D', 'Em'].map(make68SlowRockMeasure),
+    }),
+  },
+  {
+    file: '16-song-4chord-d-a-g-em.musicxml',
+    content: buildMusicXml({
+      title: '16. Vòng Canon Acoustic (D - A - G - Em)',
+      tempoBpm: 80,
+      measures: ['D', 'A', 'G', 'Em'].map(make44ChordMeasure),
+    }),
+  },
+  {
+    file: '17-song-4chord-am-g-c-dm.musicxml',
+    content: buildMusicXml({
+      title: '17. Folk Du ca (Am - G - C - Dm)',
+      tempoBpm: 86,
+      measures: ['Am', 'G', 'C', 'Dm'].map(make44ChordMeasure),
     }),
   },
 ];

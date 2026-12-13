@@ -13,6 +13,7 @@ import {
 } from '@guitar/music-core';
 import { createLocalProgressRepository } from '@guitar/platform-adapter';
 import type { MicEngineHandle } from '../audio/useMicEngine.js';
+import { usePracticeStore } from '../store/usePracticeStore.js';
 
 interface StrummingAndDrillsProps {
   mic: MicEngineHandle;
@@ -26,7 +27,7 @@ const CHORD_PROGRESSIONS: ReadonlyArray<{ id: string; label: string; chords: rea
   { id: 'minor', label: 'Am - F - C - G', chords: ['Am', 'F', 'C', 'G'] },
 ];
 
-const OPEN_CHORD_CHOICES = ['C', 'G', 'D', 'A', 'E', 'Am', 'Em', 'Dm'] as const;
+const OPEN_CHORD_CHOICES = ['C', 'G', 'D', 'A', 'E', 'Am', 'Em', 'Dm', 'F', 'Bm'] as const;
 
 const STROKE_ARROWS: Record<StrumStroke, string> = {
   D: '↓',
@@ -45,6 +46,11 @@ export function StrummingAndDrills({
   // Strumming Pattern Trainer state
   const [patternId, setPatternId] = useState<string>(STRUMMING_PATTERNS[0]!.id);
   const [progressionId, setProgressionId] = useState<string>(CHORD_PROGRESSIONS[0]!.id);
+  const [customProgression, setCustomProgression] = useState<{
+    id: string;
+    label: string;
+    chords: readonly string[];
+  } | null>(null);
   const [strumBpm, setStrumBpm] = useState<number>(80);
   const [strumRunning, setStrumRunning] = useState<boolean>(false);
   const [strumStats, setStrumStats] = useState<{ hits: number; points: number; lastLabel: string }>({
@@ -68,13 +74,47 @@ export function StrummingAndDrills({
   const [drillSnapshot, setDrillSnapshot] = useState(() => drillFsmRef.current.getSnapshot(0));
   const drillStartWallMsRef = useRef<number>(0);
 
+  const pendingStrumLaunch = usePracticeStore((s) => s.pendingStrumLaunch);
+  const clearPendingStrumLaunch = usePracticeStore((s) => s.clearPendingStrumLaunch);
+
+  useEffect(() => {
+    if (!pendingStrumLaunch) return;
+    if (STRUMMING_PATTERNS.some((p) => p.id === pendingStrumLaunch.patternId)) {
+      setPatternId(pendingStrumLaunch.patternId);
+    }
+    setStrumBpm(pendingStrumLaunch.bpm);
+    if (pendingStrumLaunch.chords.length > 0) {
+      setCustomProgression({
+        id: 'custom-song',
+        label: `${pendingStrumLaunch.title} (${pendingStrumLaunch.chords.join(' - ')})`,
+        chords: pendingStrumLaunch.chords,
+      });
+      setProgressionId('custom-song');
+    }
+    if (pendingStrumLaunch.drillPair) {
+      setChordA(pendingStrumLaunch.drillPair[0]);
+      setChordB(pendingStrumLaunch.drillPair[1]);
+    }
+    clearPendingStrumLaunch();
+  }, [pendingStrumLaunch, clearPendingStrumLaunch]);
+
+  const allProgressions = useMemo(
+    () => (customProgression ? [customProgression, ...CHORD_PROGRESSIONS] : CHORD_PROGRESSIONS),
+    [customProgression],
+  );
+
+  const drillChordChoices = useMemo(() => {
+    const set = new Set<string>([...OPEN_CHORD_CHOICES, chordA, chordB]);
+    return [...set];
+  }, [chordA, chordB]);
+
   const selectedPattern = useMemo(
     () => STRUMMING_PATTERNS.find((p) => p.id === patternId) ?? STRUMMING_PATTERNS[0]!,
     [patternId],
   );
   const selectedProgression = useMemo(
-    () => CHORD_PROGRESSIONS.find((p) => p.id === progressionId) ?? CHORD_PROGRESSIONS[0]!,
-    [progressionId],
+    () => allProgressions.find((p) => p.id === progressionId) ?? allProgressions[0]!,
+    [allProgressions, progressionId],
   );
 
   // Enable real-time Chromagram chord analysis while on this screen
@@ -196,23 +236,28 @@ export function StrummingAndDrills({
 
       if (next.completed) {
         window.clearInterval(id);
-        void repo
-          .savePracticeSession({
+        const accuracyPct = Math.min(100, Math.round((next.completedTransitions / 20) * 100));
+        void (async () => {
+          await repo.savePracticeSession({
             id: `drill-${Date.now()}`,
             songId: `drill-${chordA}-${chordB}`,
             songTitle: `Chord Drill: ${chordA} ↔ ${chordB}`,
             mode: 'chord-drill',
             difficultyTier,
             speedPct: 100,
-            accuracyPct: Math.min(100, Math.round((next.completedTransitions / 20) * 100)),
+            accuracyPct,
             perfectCount: next.completedTransitions,
             goodCount: 0,
             missCount: Math.max(0, next.attempts - next.completedTransitions),
             problemMeasures: [],
             durationSec: 60,
             playedAt: new Date().toISOString(),
-          })
-          .then(() => onSessionSaved?.());
+          });
+          if (next.completedTransitions >= 12) {
+            await repo.recordChordLevelCompletion(chordA, 4, accuracyPct);
+          }
+          onSessionSaved?.();
+        })();
       }
     }, 250);
 
@@ -318,7 +363,7 @@ export function StrummingAndDrills({
               value={progressionId}
               onChange={(e) => setProgressionId(e.target.value)}
             >
-              {CHORD_PROGRESSIONS.map((prog) => (
+              {allProgressions.map((prog) => (
                 <option key={prog.id} value={prog.id}>
                   {prog.label}
                 </option>
@@ -406,7 +451,7 @@ export function StrummingAndDrills({
               disabled={drillSnapshot.isRunning}
               onChange={(e) => setChordA(e.target.value)}
             >
-              {OPEN_CHORD_CHOICES.map((c) => (
+              {drillChordChoices.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
@@ -422,7 +467,7 @@ export function StrummingAndDrills({
               disabled={drillSnapshot.isRunning}
               onChange={(e) => setChordB(e.target.value)}
             >
-              {OPEN_CHORD_CHOICES.map((c) => (
+              {drillChordChoices.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
