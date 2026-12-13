@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ALTERNATE_TUNINGS,
   CHORD_KEYS,
@@ -11,7 +11,10 @@ import { useAudioEngine } from './audio/useAudioEngine.js';
 import { ChordLibrary } from './components/ChordLibrary.js';
 import { Fretboard } from './components/Fretboard.js';
 import { MetronomePanel } from './components/MetronomePanel.js';
+import { TabPracticeStudio } from './components/TabPracticeStudio.js';
 import { getActiveTuning, usePracticeStore } from './store/usePracticeStore.js';
+
+type ActiveView = 'studio' | 'lab';
 
 const TUNING_LABELS: Record<TuningPresetKey, string> = {
   standard: 'Standard (E A D G B E)',
@@ -21,6 +24,8 @@ const TUNING_LABELS: Record<TuningPresetKey, string> = {
 };
 
 export function App() {
+  const [activeView, setActiveView] = useState<ActiveView>('studio');
+
   const {
     tuningPreset,
     capo,
@@ -66,162 +71,196 @@ export function App() {
 
   return (
     <div className="app-shell">
-      <header className="hero">
-        <span className="badge">Phase 1 — Fretboard, Unified SoundFont &amp; Lookahead Clock</span>
-        <h1>Acoustic Guitar Learning App</h1>
-        <p className="subtitle">
-          Bấm vào từng dây/ngăn trên cần đàn hoặc chọn hợp âm để nghe trực tiếp qua Unified SoundFont
-        </p>
+      <header className="hero hero-row">
+        <div>
+          <span className="badge">
+            Phase 2 &mdash; alphaTab, Starter Pack, A&ndash;B Loop &amp; Live Fretboard Sync
+          </span>
+          <h1>Acoustic Guitar Learning App</h1>
+          <p className="subtitle">
+            100% Local-first Acoustic Practice &bull; Unified SoundFont (1.29 MB)
+          </p>
+        </div>
+
+        <nav className="view-nav" aria-label="Chế độ làm việc">
+          <button
+            type="button"
+            className={activeView === 'studio' ? 'primary-btn' : ''}
+            aria-pressed={activeView === 'studio'}
+            onClick={() => setActiveView('studio')}
+          >
+            Luyện tập Tab (Studio)
+          </button>
+          <button
+            type="button"
+            className={activeView === 'lab' ? 'primary-btn' : ''}
+            aria-pressed={activeView === 'lab'}
+            onClick={() => setActiveView('lab')}
+          >
+            Cần đàn &amp; Hợp âm
+          </button>
+        </nav>
       </header>
 
-      <main className="workspace">
-        <section className="panel toolbar-panel" aria-labelledby="guitar-config-heading">
-          <h2 id="guitar-config-heading" className="visually-hidden">
-            Cấu hình đàn guitar
-          </h2>
-          <div className="controls-row">
-            <div className="field">
-              <label htmlFor="tuning-select">Lên dây (Tuning)</label>
-              <select
-                id="tuning-select"
-                value={tuningPreset}
-                onChange={(e) => setTuningPreset(e.target.value as TuningPresetKey)}
-              >
-                {(Object.keys(ALTERNATE_TUNINGS) as TuningPresetKey[]).map((key) => (
-                  <option key={key} value={key}>
-                    {TUNING_LABELS[key]}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="field">
-              <label htmlFor="capo-select">Capo (0–12)</label>
-              <select
-                id="capo-select"
-                value={capo}
-                onChange={(e) => setCapo(Number(e.target.value))}
-              >
-                {Array.from({ length: 13 }, (_, fret) => (
-                  <option key={fret} value={fret}>
-                    {fret === 0 ? 'Không dùng Capo (0)' : `Ngăn ${fret}`}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="field field-toggle">
-              <label htmlFor="left-handed-toggle" className="checkbox-label">
-                <input
-                  id="left-handed-toggle"
-                  type="checkbox"
-                  checked={leftHanded}
-                  onChange={(e) => setLeftHanded(e.target.checked)}
-                />
-                <span>Thuận tay trái (Left-handed)</span>
-              </label>
-            </div>
-
-            <div className="field field-toggle">
-              <label htmlFor="scale-overlay-toggle" className="checkbox-label">
-                <input
-                  id="scale-overlay-toggle"
-                  type="checkbox"
-                  checked={showScaleOverlay}
-                  onChange={(e) => setShowScaleOverlay(e.target.checked)}
-                />
-                <span>Hiện Âm giai (Scale)</span>
-              </label>
-            </div>
-
-            {showScaleOverlay && (
-              <>
-                <div className="field">
-                  <label htmlFor="scale-tonic-select">Âm chủ Scale</label>
-                  <select
-                    id="scale-tonic-select"
-                    value={scaleTonic}
-                    onChange={(e) => setScaleTonic(e.target.value)}
-                  >
-                    {CHORD_KEYS.map((k) => (
-                      <option key={k} value={k}>
-                        {k}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label htmlFor="scale-type-select">Loại Scale</label>
-                  <select
-                    id="scale-type-select"
-                    value={scaleType}
-                    onChange={(e) => setScaleType(e.target.value as CommonScaleType)}
-                  >
-                    {COMMON_SCALE_TYPES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </>
-            )}
-          </div>
-        </section>
-
-        <section className="panel" aria-labelledby="fretboard-heading">
-          <div className="panel-header">
-            <h2 id="fretboard-heading">Cần đàn tương tác (Interactive Fretboard)</h2>
-            <span className="muted-text">
-              {leftHanded ? 'Left-handed' : 'Right-handed'} &bull; Capo {capo}
-            </span>
-          </div>
-          <Fretboard
-            tuning={tuning}
-            capo={capo}
+      <main>
+        {activeView === 'studio' ? (
+          <TabPracticeStudio
             leftHanded={leftHanded}
-            activeVoicing={activeVoicing}
-            showScaleOverlay={showScaleOverlay}
-            scaleTonic={scaleTonic}
-            scaleType={scaleType}
-            onPlayNote={(midi) => {
+            onPlayPreviewNote={(midi) => {
               void audio.playFretNote(midi);
             }}
           />
-        </section>
+        ) : (
+          <div className="workspace">
+            <section className="panel toolbar-panel" aria-labelledby="guitar-config-heading">
+              <h2 id="guitar-config-heading" className="visually-hidden">
+                Cấu hình đàn guitar
+              </h2>
+              <div className="controls-row">
+                <div className="field">
+                  <label htmlFor="tuning-select">Lên dây (Tuning)</label>
+                  <select
+                    id="tuning-select"
+                    value={tuningPreset}
+                    onChange={(e) => setTuningPreset(e.target.value as TuningPresetKey)}
+                  >
+                    {(Object.keys(ALTERNATE_TUNINGS) as TuningPresetKey[]).map((key) => (
+                      <option key={key} value={key}>
+                        {TUNING_LABELS[key]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-        <div className="two-col-grid">
-          <ChordLibrary
-            selectedKey={selectedChordKey}
-            selectedSuffix={selectedChordSuffix}
-            voicings={voicings}
-            selectedVoicingIndex={selectedVoicingIndex}
-            guitarPreset={guitarPreset}
-            soundFontStatus={audio.soundFontStatus}
-            soundFontError={audio.soundFontError}
-            onSelectChord={setSelectedChord}
-            onSelectVoicingIndex={setSelectedVoicingIndex}
-            onSelectGuitarPreset={setGuitarPreset}
-            onPlayChord={(notes, dir, arp) => {
-              void audio.playChordVoicing(notes, dir, arp);
-            }}
-          />
+                <div className="field">
+                  <label htmlFor="capo-select">Capo (0–12)</label>
+                  <select
+                    id="capo-select"
+                    value={capo}
+                    onChange={(e) => setCapo(Number(e.target.value))}
+                  >
+                    {Array.from({ length: 13 }, (_, fret) => (
+                      <option key={fret} value={fret}>
+                        {fret === 0 ? 'Không dùng Capo (0)' : `Ngăn ${fret}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-          <MetronomePanel
-            bpm={bpm}
-            timeSignatureKey={timeSignatureKey}
-            countInBars={countInBars}
-            isRunning={audio.metronomeRunning}
-            onChangeBpm={setBpm}
-            onChangeTimeSignature={setTimeSignatureKey}
-            onChangeCountInBars={setCountInBars}
-            onToggle={() => {
-              void audio.toggleMetronome();
-            }}
-            getVisualState={audio.getMetronomeVisualState}
-          />
-        </div>
+                <div className="field field-toggle">
+                  <label htmlFor="left-handed-toggle" className="checkbox-label">
+                    <input
+                      id="left-handed-toggle"
+                      type="checkbox"
+                      checked={leftHanded}
+                      onChange={(e) => setLeftHanded(e.target.checked)}
+                    />
+                    <span>Thuận tay trái (Left-handed)</span>
+                  </label>
+                </div>
+
+                <div className="field field-toggle">
+                  <label htmlFor="scale-overlay-toggle" className="checkbox-label">
+                    <input
+                      id="scale-overlay-toggle"
+                      type="checkbox"
+                      checked={showScaleOverlay}
+                      onChange={(e) => setShowScaleOverlay(e.target.checked)}
+                    />
+                    <span>Hiện Âm giai (Scale)</span>
+                  </label>
+                </div>
+
+                {showScaleOverlay && (
+                  <>
+                    <div className="field">
+                      <label htmlFor="scale-tonic-select">Âm chủ Scale</label>
+                      <select
+                        id="scale-tonic-select"
+                        value={scaleTonic}
+                        onChange={(e) => setScaleTonic(e.target.value)}
+                      >
+                        {CHORD_KEYS.map((k) => (
+                          <option key={k} value={k}>
+                            {k}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="scale-type-select">Loại Scale</label>
+                      <select
+                        id="scale-type-select"
+                        value={scaleType}
+                        onChange={(e) => setScaleType(e.target.value as CommonScaleType)}
+                      >
+                        {COMMON_SCALE_TYPES.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </>
+                )}
+              </div>
+            </section>
+
+            <section className="panel" aria-labelledby="fretboard-heading">
+              <div className="panel-header">
+                <h2 id="fretboard-heading">Cần đàn tương tác (Interactive Fretboard)</h2>
+                <span className="muted-text">
+                  {leftHanded ? 'Left-handed' : 'Right-handed'} &bull; Capo {capo}
+                </span>
+              </div>
+              <Fretboard
+                tuning={tuning}
+                capo={capo}
+                leftHanded={leftHanded}
+                activeVoicing={activeVoicing}
+                showScaleOverlay={showScaleOverlay}
+                scaleTonic={scaleTonic}
+                scaleType={scaleType}
+                onPlayNote={(midi) => {
+                  void audio.playFretNote(midi);
+                }}
+              />
+            </section>
+
+            <div className="two-col-grid">
+              <ChordLibrary
+                selectedKey={selectedChordKey}
+                selectedSuffix={selectedChordSuffix}
+                voicings={voicings}
+                selectedVoicingIndex={selectedVoicingIndex}
+                guitarPreset={guitarPreset}
+                soundFontStatus={audio.soundFontStatus}
+                soundFontError={audio.soundFontError}
+                onSelectChord={setSelectedChord}
+                onSelectVoicingIndex={setSelectedVoicingIndex}
+                onSelectGuitarPreset={setGuitarPreset}
+                onPlayChord={(notes, dir, arp) => {
+                  void audio.playChordVoicing(notes, dir, arp);
+                }}
+              />
+
+              <MetronomePanel
+                bpm={bpm}
+                timeSignatureKey={timeSignatureKey}
+                countInBars={countInBars}
+                isRunning={audio.metronomeRunning}
+                onChangeBpm={setBpm}
+                onChangeTimeSignature={setTimeSignatureKey}
+                onChangeCountInBars={setCountInBars}
+                onToggle={() => {
+                  void audio.toggleMetronome();
+                }}
+                getVisualState={audio.getMetronomeVisualState}
+              />
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );

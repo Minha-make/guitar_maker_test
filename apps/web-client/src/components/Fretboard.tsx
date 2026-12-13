@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   buildFretboardGrid,
   getScaleFretboardNotes,
@@ -6,6 +6,7 @@ import {
   midiToNoteName,
   type ChordVoicing,
   type CommonScaleType,
+  type FretHighlightPosition,
   type Tuning,
 } from '@guitar/music-core';
 
@@ -14,6 +15,7 @@ interface FretboardProps {
   capo: number;
   leftHanded: boolean;
   activeVoicing: ChordVoicing | null;
+  liveHighlights?: readonly FretHighlightPosition[];
   showScaleOverlay: boolean;
   scaleTonic: string;
   scaleType: CommonScaleType;
@@ -35,6 +37,7 @@ export function Fretboard({
   capo,
   leftHanded,
   activeVoicing,
+  liveHighlights,
   showScaleOverlay,
   scaleTonic,
   scaleType,
@@ -42,6 +45,24 @@ export function Fretboard({
 }: FretboardProps) {
   const pulseTimerRef = useRef<number | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pulseTimerRef.current !== null) {
+        window.clearTimeout(pulseTimerRef.current);
+      }
+    };
+  }, []);
+
+  const liveLookup = useMemo(() => {
+    const set = new Set<string>();
+    if (liveHighlights) {
+      for (const pos of liveHighlights) {
+        set.add(`${pos.stringIndex}:${pos.fret}`);
+      }
+    }
+    return set;
+  }, [liveHighlights]);
 
   const grid = useMemo(
     () => buildFretboardGrid({ tuning, capo }, MAX_FRET),
@@ -210,6 +231,7 @@ export function Fretboard({
             const isChordNote = chordFret !== undefined && chordFret === pos.fret;
             const finger = isChordNote ? activeVoicing?.fingers[pos.stringIndex] : undefined;
             const scaleKey = `${pos.stringIndex}:${pos.fret}`;
+            const isLiveNote = liveLookup.has(scaleKey);
             const isScaleNote = scaleLookup.has(scaleKey);
             const isScaleRoot = scaleLookup.get(scaleKey) === true;
             const disabledBehindCapo = pos.fret < capo;
@@ -265,12 +287,16 @@ export function Fretboard({
                   />
                 )}
 
-                {(isChordNote || isScaleNote) && (
+                {isLiveNote && (
+                  <circle cx={cx} cy={cy} r={13} className="live-sync-dot" />
+                )}
+
+                {(isChordNote || isScaleNote || isLiveNote) && (
                   <text
                     x={cx}
                     y={cy + 4}
                     textAnchor="middle"
-                    className={isChordNote ? 'dot-label is-chord' : 'dot-label'}
+                    className={isChordNote || isLiveNote ? 'dot-label is-chord' : 'dot-label'}
                   >
                     {isChordNote && finger && finger > 0 ? finger : pos.noteName}
                   </text>

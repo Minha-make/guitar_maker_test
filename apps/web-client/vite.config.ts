@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { alphaTab } from '@coderline/alphatab-vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
@@ -8,7 +9,11 @@ const COOP_COEP_HEADERS = {
 };
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    // Keep audioWorklets & webWorkers bundling active while preventing duplicate SoundFont copies
+    alphaTab({ assetOutputDir: false }),
+  ],
   resolve: {
     alias: {
       '@guitar/music-core': resolve(__dirname, '../../packages/music-core/src/index.ts'),

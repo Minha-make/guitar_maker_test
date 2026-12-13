@@ -463,3 +463,74 @@ button:disabled {
   background: var(--accent-amber);
   color: #0f172a;
 }
+
+.hero-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+}
+
+.view-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.studio-transport-row {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.studio-subpanels {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.subpanel {
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+}
+
+.subpanel h3 {
+  margin: 0 0 0.65rem;
+  font-size: 0.95rem;
+}
+
+.live-sync-dot {
+  fill: #f59e0b;
+  stroke: #fef3c7;
+  stroke-width: 2;
+}
+
+.alphatab-viewport {
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 10px;
+  padding: 0.75rem;
+  overflow-x: auto;
+  min-height: 240px;
+}
+
+.alphatab-surface {
+  width: 100%;
+}
+
+.at-cursor-bar {
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.at-cursor-beat {
+  background: rgba(2, 132, 199, 0.75);
+  width: 3px;
+}
+
+.at-highlight * {
+  fill: #0284c7;
+  stroke: #0284c7;
+}
