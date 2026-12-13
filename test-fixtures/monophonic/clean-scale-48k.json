@@ -1,0 +1,58 @@
+{
+  "fixtureId": "clean-scale-48k",
+  "sampleRate": 48000,
+  "instrument": "acoustic-steel-synth",
+  "tuning": [
+    40,
+    45,
+    50,
+    55,
+    59,
+    64
+  ],
+  "capo": 0,
+  "events": [
+    {
+      "onsetSec": 0.25,
+      "durationSec": 0.55,
+      "type": "note",
+      "midi": 40,
+      "label": "E2"
+    },
+    {
+      "onsetSec": 0.9,
+      "durationSec": 0.55,
+      "type": "note",
+      "midi": 45,
+      "label": "A2"
+    },
+    {
+      "onsetSec": 1.55,
+      "durationSec": 0.55,
+      "type": "note",
+      "midi": 50,
+      "label": "D3"
+    },
+    {
+      "onsetSec": 2.2,
+      "durationSec": 0.55,
+      "type": "note",
+      "midi": 55,
+      "label": "G3"
+    },
+    {
+      "onsetSec": 2.85,
+      "durationSec": 0.55,
+      "type": "note",
+      "midi": 59,
+      "label": "B3"
+    },
+    {
+      "onsetSec": 3.5,
+      "durationSec": 0.65,
+      "type": "note",
+      "midi": 64,
+      "label": "E4"
+    }
+  ]
+}

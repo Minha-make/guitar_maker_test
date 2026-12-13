@@ -1,0 +1,37 @@
+{
+  "fixtureId": "low-strings-octave-trap-44k",
+  "sampleRate": 44100,
+  "instrument": "acoustic-steel-synth",
+  "tuning": [
+    40,
+    45,
+    50,
+    55,
+    59,
+    64
+  ],
+  "capo": 0,
+  "events": [
+    {
+      "onsetSec": 0.3,
+      "durationSec": 0.85,
+      "type": "note",
+      "midi": 40,
+      "label": "E2"
+    },
+    {
+      "onsetSec": 1.35,
+      "durationSec": 0.85,
+      "type": "note",
+      "midi": 45,
+      "label": "A2"
+    },
+    {
+      "onsetSec": 2.35,
+      "durationSec": 0.65,
+      "type": "note",
+      "midi": 38,
+      "label": "D2"
+    }
+  ]
+}

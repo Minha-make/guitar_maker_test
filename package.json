@@ -1,0 +1,22 @@
+{
+  "name": "guitar-nopro",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:packages": "npm run build -w @guitar/music-core && npm run build -w @guitar/audio-dsp && npm run build -w @guitar/tab-engine && npm run build -w @guitar/platform-adapter",
+    "build": "npm run build:packages && npm run build -w @guitar/web-client",
+    "dev": "npm run dev -w @guitar/web-client",
+    "test": "vitest run",
+    "typecheck": "npm run build:packages && npm run typecheck -w @guitar/music-core && npm run typecheck -w @guitar/audio-dsp && npm run typecheck -w @guitar/tab-engine && npm run typecheck -w @guitar/platform-adapter && npm run typecheck -w @guitar/web-client",
+    "generate:fixtures": "node scripts/generate-phase0-fixtures.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0"
+  }
+}
