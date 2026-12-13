@@ -41,6 +41,16 @@ export {
 } from './chords.js';
 
 export {
+  FINGER_NAMES_VI,
+  buildChordFingeringGuide,
+  type ChordDifficultyHint,
+  type ChordFingerStep,
+  type ChordFingeringGuide,
+  type FingerNumber,
+  type OpenStringInfo,
+} from './chord-guide.js';
+
+export {
   MAX_SPEED_PCT,
   MIN_SPEED_PCT,
   SpeedTrainerFsm,

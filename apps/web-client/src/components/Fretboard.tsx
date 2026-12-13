@@ -307,6 +307,7 @@ export function Fretboard({
                     cx={cx}
                     cy={cy}
                     r={12}
+                    data-finger={finger && finger > 0 ? finger : undefined}
                     className={pos.fret === capo ? 'chord-dot is-open' : 'chord-dot'}
                   />
                 )}
@@ -330,6 +331,37 @@ export function Fretboard({
           }),
         )}
       </svg>
+
+      <div className="fretboard-legend" aria-label="Chú thích ký hiệu trên cần đàn">
+        <span className="legend-item">
+          <span className="finger-badge legend-dot" data-finger="1" aria-hidden="true">1</span>
+          Ngón trỏ
+        </span>
+        <span className="legend-item">
+          <span className="finger-badge legend-dot" data-finger="2" aria-hidden="true">2</span>
+          Ngón giữa
+        </span>
+        <span className="legend-item">
+          <span className="finger-badge legend-dot" data-finger="3" aria-hidden="true">3</span>
+          Ngón áp út
+        </span>
+        <span className="legend-item">
+          <span className="finger-badge legend-dot" data-finger="4" aria-hidden="true">4</span>
+          Ngón út
+        </span>
+        <span className="legend-item">
+          <span className="legend-swatch is-open" aria-hidden="true" />
+          Dây buông / Open
+        </span>
+        <span className="legend-item">
+          <span className="legend-swatch is-mute" aria-hidden="true">×</span>
+          Dây tắt (không gảy)
+        </span>
+        <span className="legend-item">
+          <span className="legend-swatch is-live" aria-hidden="true" />
+          Nốt đang phát / Root
+        </span>
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ALTERNATE_TUNINGS,
   CAGED_SHAPES,
@@ -17,12 +17,26 @@ import { ChordLibrary } from './components/ChordLibrary.js';
 import { ChromaticTuner } from './components/ChromaticTuner.js';
 import { Fretboard } from './components/Fretboard.js';
 import { MetronomePanel } from './components/MetronomePanel.js';
+import { PracticeTipsBanner } from './components/PracticeTipsBanner.js';
 import { ProgressDashboard } from './components/ProgressDashboard.js';
 import { StrummingAndDrills } from './components/StrummingAndDrills.js';
 import { TabPracticeStudio } from './components/TabPracticeStudio.js';
 import { getActiveTuning, usePracticeStore } from './store/usePracticeStore.js';
 
 type ActiveView = 'studio' | 'strum' | 'tuner' | 'lab' | 'progress';
+type ThemeMode = 'light' | 'dark';
+
+const THEME_STORAGE_KEY = 'guitar-nopro:theme:v1';
+
+function loadInitialTheme(): ThemeMode {
+  if (typeof globalThis.localStorage === 'undefined') return 'light';
+  try {
+    const saved = globalThis.localStorage.getItem(THEME_STORAGE_KEY);
+    return saved === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
 
 const TUNING_LABELS: Record<TuningPresetKey, string> = {
   standard: 'Standard (E A D G B E)',
@@ -33,6 +47,7 @@ const TUNING_LABELS: Record<TuningPresetKey, string> = {
 
 export function App() {
   const [activeView, setActiveView] = useState<ActiveView>('studio');
+  const [theme, setTheme] = useState<ThemeMode>(loadInitialTheme);
   const [dashboardRefreshToken, setDashboardRefreshToken] = useState<number>(0);
 
   // Scale & CAGED Explorer state
@@ -40,6 +55,15 @@ export function App() {
   const [cagedTonic, setCagedTonic] = useState<string>('C');
   const [cagedQuality, setCagedQuality] = useState<'major' | 'minor'>('major');
   const [selectedCagedShape, setSelectedCagedShape] = useState<CagedShapeName>('C');
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      globalThis.localStorage?.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
 
   const {
     tuningPreset,
@@ -108,62 +132,76 @@ export function App() {
 
   return (
     <div className="app-shell">
-      <header className="hero hero-row">
-        <div>
-          <span className="badge">
-            v1.1 &mdash; Polyphonic Chromagram, Strumming Drills, CAGED &amp; Local Dashboard
-          </span>
-          <h1>Acoustic Guitar Learning App</h1>
-          <p className="subtitle">
-            100% Offline Local-first &bull; Unified SoundFont (1.29 MB) &bull; Dual-Path Acoustic DSP
-          </p>
+      <header className="hero">
+        <div className="hero-top-row">
+          <div>
+            <span className="badge">
+              Acoustic Guitar Studio &bull; 100% Offline &amp; Local-first
+            </span>
+            <h1>Học Guitar Acoustic Trực Quan</h1>
+            <p className="subtitle">
+              Cần đàn &amp; hướng dẫn bấm hợp âm &bull; Luyện Tab &bull; Chấm điểm qua Micro thời gian thực
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="theme-toggle-btn"
+            aria-pressed={theme === 'dark'}
+            onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+          >
+            <span aria-hidden="true">{theme === 'light' ? '🌙' : '☀️'}</span>
+            <span>{theme === 'light' ? 'Chế độ tối' : 'Chế độ sáng'}</span>
+          </button>
         </div>
 
         <nav className="view-nav" aria-label="Chế độ làm việc">
           <button
             type="button"
-            className={activeView === 'studio' ? 'primary-btn' : ''}
+            className={`nav-tab ${activeView === 'studio' ? 'is-active' : ''}`}
             aria-pressed={activeView === 'studio'}
             onClick={() => setActiveView('studio')}
           >
-            Tab Studio
+            <span aria-hidden="true">🎼</span> Tab Studio
           </button>
           <button
             type="button"
-            className={activeView === 'strum' ? 'primary-btn' : ''}
-            aria-pressed={activeView === 'strum'}
-            onClick={() => setActiveView('strum')}
-          >
-            Quạt chả &amp; Drills
-          </button>
-          <button
-            type="button"
-            className={activeView === 'tuner' ? 'primary-btn' : ''}
-            aria-pressed={activeView === 'tuner'}
-            onClick={() => setActiveView('tuner')}
-          >
-            Tuner &amp; Hiệu chuẩn
-          </button>
-          <button
-            type="button"
-            className={activeView === 'lab' ? 'primary-btn' : ''}
+            className={`nav-tab ${activeView === 'lab' ? 'is-active' : ''}`}
             aria-pressed={activeView === 'lab'}
             onClick={() => setActiveView('lab')}
           >
-            Cần đàn &amp; CAGED
+            <span aria-hidden="true">🎸</span> Cần đàn &amp; Hợp âm
           </button>
           <button
             type="button"
-            className={activeView === 'progress' ? 'primary-btn' : ''}
+            className={`nav-tab ${activeView === 'strum' ? 'is-active' : ''}`}
+            aria-pressed={activeView === 'strum'}
+            onClick={() => setActiveView('strum')}
+          >
+            <span aria-hidden="true">🥁</span> Quạt chả &amp; Drills
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeView === 'tuner' ? 'is-active' : ''}`}
+            aria-pressed={activeView === 'tuner'}
+            onClick={() => setActiveView('tuner')}
+          >
+            <span aria-hidden="true">🎙️</span> Tuner &amp; Hiệu chuẩn
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeView === 'progress' ? 'is-active' : ''}`}
             aria-pressed={activeView === 'progress'}
             onClick={() => setActiveView('progress')}
           >
-            Tiến độ &amp; Sao lưu
+            <span aria-hidden="true">📊</span> Tiến độ &amp; Sao lưu
           </button>
         </nav>
       </header>
 
-      <main>
+      <main className="main-content">
+        <PracticeTipsBanner context={activeView} />
+
         {activeView === 'studio' && (
           <TabPracticeStudio
             leftHanded={leftHanded}
@@ -389,37 +427,36 @@ export function App() {
               />
             </section>
 
-            <div className="two-col-grid">
-              <ChordLibrary
-                selectedKey={selectedChordKey}
-                selectedSuffix={selectedChordSuffix}
-                voicings={voicings}
-                selectedVoicingIndex={selectedVoicingIndex}
-                guitarPreset={guitarPreset}
-                soundFontStatus={audio.soundFontStatus}
-                soundFontError={audio.soundFontError}
-                onSelectChord={setSelectedChord}
-                onSelectVoicingIndex={setSelectedVoicingIndex}
-                onSelectGuitarPreset={setGuitarPreset}
-                onPlayChord={(notes, dir, arp) => {
-                  void audio.playChordVoicing(notes, dir, arp);
-                }}
-              />
+            <ChordLibrary
+              selectedKey={selectedChordKey}
+              selectedSuffix={selectedChordSuffix}
+              voicings={voicings}
+              selectedVoicingIndex={selectedVoicingIndex}
+              leftHanded={leftHanded}
+              guitarPreset={guitarPreset}
+              soundFontStatus={audio.soundFontStatus}
+              soundFontError={audio.soundFontError}
+              onSelectChord={setSelectedChord}
+              onSelectVoicingIndex={setSelectedVoicingIndex}
+              onSelectGuitarPreset={setGuitarPreset}
+              onPlayChord={(notes, dir, arp) => {
+                void audio.playChordVoicing(notes, dir, arp);
+              }}
+            />
 
-              <MetronomePanel
-                bpm={bpm}
-                timeSignatureKey={timeSignatureKey}
-                countInBars={countInBars}
-                isRunning={audio.metronomeRunning}
-                onChangeBpm={setBpm}
-                onChangeTimeSignature={setTimeSignatureKey}
-                onChangeCountInBars={setCountInBars}
-                onToggle={() => {
-                  void audio.toggleMetronome();
-                }}
-                getVisualState={audio.getMetronomeVisualState}
-              />
-            </div>
+            <MetronomePanel
+              bpm={bpm}
+              timeSignatureKey={timeSignatureKey}
+              countInBars={countInBars}
+              isRunning={audio.metronomeRunning}
+              onChangeBpm={setBpm}
+              onChangeTimeSignature={setTimeSignatureKey}
+              onChangeCountInBars={setCountInBars}
+              onToggle={() => {
+                void audio.toggleMetronome();
+              }}
+              getVisualState={audio.getMetronomeVisualState}
+            />
           </div>
         )}
 
