@@ -15,7 +15,8 @@
     "@guitar/platform-adapter": "*",
     "@guitar/tab-engine": "*",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@types/react": "^19.1.0",

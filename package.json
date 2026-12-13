@@ -12,7 +12,8 @@
     "dev": "npm run dev -w @guitar/web-client",
     "test": "vitest run",
     "typecheck": "npm run build:packages && npm run typecheck -w @guitar/music-core && npm run typecheck -w @guitar/audio-dsp && npm run typecheck -w @guitar/tab-engine && npm run typecheck -w @guitar/platform-adapter && npm run typecheck -w @guitar/web-client",
-    "generate:fixtures": "node scripts/generate-phase0-fixtures.mjs"
+    "generate:fixtures": "node scripts/generate-phase0-fixtures.mjs",
+    "sync:soundfont": "node scripts/sync-soundfont.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

@@ -1,92 +1,228 @@
 import { useMemo } from 'react';
-import { detectPreferredTransportMode } from '@guitar/audio-dsp';
 import {
-  DEFAULT_GUITAR_CONFIG,
-  SCORING_TOLERANCES,
-  midiToFreq,
-  midiToNoteName,
+  ALTERNATE_TUNINGS,
+  CHORD_KEYS,
+  COMMON_SCALE_TYPES,
+  getChordVoicings,
+  type CommonScaleType,
+  type TuningPresetKey,
 } from '@guitar/music-core';
-import { createWebPlatformAdapter } from '@guitar/platform-adapter';
-import { DEFAULT_SPEED_TRAINER_CONFIG, TAB_ENGINE_VERSION } from '@guitar/tab-engine';
+import { useAudioEngine } from './audio/useAudioEngine.js';
+import { ChordLibrary } from './components/ChordLibrary.js';
+import { Fretboard } from './components/Fretboard.js';
+import { MetronomePanel } from './components/MetronomePanel.js';
+import { getActiveTuning, usePracticeStore } from './store/usePracticeStore.js';
+
+const TUNING_LABELS: Record<TuningPresetKey, string> = {
+  standard: 'Standard (E A D G B E)',
+  dropD: 'Drop D (D A D G B E)',
+  ebStandard: 'Eb Standard (Eb Ab Db Gb Bb Eb)',
+  openG: 'Open G (D G D G B D)',
+};
 
 export function App() {
-  const diagnostics = useMemo(() => {
-    const adapter = createWebPlatformAdapter();
-    const transportMode = detectPreferredTransportMode();
-    const tuningNames = DEFAULT_GUITAR_CONFIG.tuning.map((midi) => midiToNoteName(midi)).join(' - ');
-    const lowE2Hz = midiToFreq(DEFAULT_GUITAR_CONFIG.tuning[0]).toFixed(2);
-    const a4Hz = midiToFreq(69).toFixed(2);
+  const {
+    tuningPreset,
+    capo,
+    leftHanded,
+    guitarPreset,
+    selectedChordKey,
+    selectedChordSuffix,
+    selectedVoicingIndex,
+    showScaleOverlay,
+    scaleTonic,
+    scaleType,
+    bpm,
+    timeSignatureKey,
+    countInBars,
+    setTuningPreset,
+    setCapo,
+    setLeftHanded,
+    setGuitarPreset,
+    setSelectedChord,
+    setSelectedVoicingIndex,
+    setShowScaleOverlay,
+    setScaleTonic,
+    setScaleType,
+    setBpm,
+    setTimeSignatureKey,
+    setCountInBars,
+  } = usePracticeStore();
 
-    return {
-      platform: adapter.platform,
-      transportMode,
-      tuningNames,
-      lowE2Hz,
-      a4Hz,
-      standardTolerance: SCORING_TOLERANCES.standard,
-      speedTrainerRange: `${DEFAULT_SPEED_TRAINER_CONFIG.startPct}% -> ${DEFAULT_SPEED_TRAINER_CONFIG.targetPct}%`,
-      tabEngineVersion: TAB_ENGINE_VERSION,
-    };
-  }, []);
+  const audio = useAudioEngine();
+  const tuning = useMemo(() => getActiveTuning(tuningPreset), [tuningPreset]);
+
+  const voicings = useMemo(
+    () =>
+      getChordVoicings(selectedChordKey, selectedChordSuffix, {
+        tuning,
+        capo,
+      }),
+    [selectedChordKey, selectedChordSuffix, tuning, capo],
+  );
+
+  const activeVoicing =
+    voicings[Math.min(selectedVoicingIndex, Math.max(0, voicings.length - 1))] ?? null;
 
   return (
-    <main className="app-shell">
+    <div className="app-shell">
       <header className="hero">
-        <span className="badge">Phase 0 — Web-first Monorepo</span>
+        <span className="badge">Phase 1 — Fretboard, Unified SoundFont &amp; Lookahead Clock</span>
         <h1>Acoustic Guitar Learning App</h1>
         <p className="subtitle">
-          100% Local-first Web Architecture &bull; Sẵn sàng cho Capacitor Mobile ở Phase 5
+          Bấm vào từng dây/ngăn trên cần đàn hoặc chọn hợp âm để nghe trực tiếp qua Unified SoundFont
         </p>
       </header>
 
-      <section className="grid" aria-label="Workspace integration diagnostics">
-        <article className="card">
-          <h2>@guitar/music-core</h2>
-          <dl>
-            <dt>Standard Tuning</dt>
-            <dd>{diagnostics.tuningNames}</dd>
-            <dt>E2 / A4 Reference</dt>
-            <dd>
-              {diagnostics.lowE2Hz} Hz / {diagnostics.a4Hz} Hz
-            </dd>
-            <dt>Standard Scoring Tier</dt>
-            <dd>
-              &plusmn;{diagnostics.standardTolerance.perfectTimingMs} ms / &plusmn;
-              {diagnostics.standardTolerance.pitchCents} cents
-            </dd>
-          </dl>
-        </article>
+      <main className="workspace">
+        <section className="panel toolbar-panel" aria-labelledby="guitar-config-heading">
+          <h2 id="guitar-config-heading" className="visually-hidden">
+            Cấu hình đàn guitar
+          </h2>
+          <div className="controls-row">
+            <div className="field">
+              <label htmlFor="tuning-select">Lên dây (Tuning)</label>
+              <select
+                id="tuning-select"
+                value={tuningPreset}
+                onChange={(e) => setTuningPreset(e.target.value as TuningPresetKey)}
+              >
+                {(Object.keys(ALTERNATE_TUNINGS) as TuningPresetKey[]).map((key) => (
+                  <option key={key} value={key}>
+                    {TUNING_LABELS[key]}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        <article className="card">
-          <h2>@guitar/audio-dsp</h2>
-          <dl>
-            <dt>Preferred Ring Transport</dt>
-            <dd>{diagnostics.transportMode}</dd>
-            <dt>Dual-Window Strategy</dt>
-            <dd>Onset 512 / Pitch 2048</dd>
-          </dl>
-        </article>
+            <div className="field">
+              <label htmlFor="capo-select">Capo (0–12)</label>
+              <select
+                id="capo-select"
+                value={capo}
+                onChange={(e) => setCapo(Number(e.target.value))}
+              >
+                {Array.from({ length: 13 }, (_, fret) => (
+                  <option key={fret} value={fret}>
+                    {fret === 0 ? 'Không dùng Capo (0)' : `Ngăn ${fret}`}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        <article className="card">
-          <h2>@guitar/tab-engine</h2>
-          <dl>
-            <dt>Engine Skeleton</dt>
-            <dd>v{diagnostics.tabEngineVersion}</dd>
-            <dt>Speed Trainer Default</dt>
-            <dd>{diagnostics.speedTrainerRange}</dd>
-          </dl>
-        </article>
+            <div className="field field-toggle">
+              <label htmlFor="left-handed-toggle" className="checkbox-label">
+                <input
+                  id="left-handed-toggle"
+                  type="checkbox"
+                  checked={leftHanded}
+                  onChange={(e) => setLeftHanded(e.target.checked)}
+                />
+                <span>Thuận tay trái (Left-handed)</span>
+              </label>
+            </div>
 
-        <article className="card">
-          <h2>@guitar/platform-adapter</h2>
-          <dl>
-            <dt>Active Platform</dt>
-            <dd>{diagnostics.platform}</dd>
-            <dt>Offline Mode</dt>
-            <dd>100% Local-first</dd>
-          </dl>
-        </article>
-      </section>
-    </main>
+            <div className="field field-toggle">
+              <label htmlFor="scale-overlay-toggle" className="checkbox-label">
+                <input
+                  id="scale-overlay-toggle"
+                  type="checkbox"
+                  checked={showScaleOverlay}
+                  onChange={(e) => setShowScaleOverlay(e.target.checked)}
+                />
+                <span>Hiện Âm giai (Scale)</span>
+              </label>
+            </div>
+
+            {showScaleOverlay && (
+              <>
+                <div className="field">
+                  <label htmlFor="scale-tonic-select">Âm chủ Scale</label>
+                  <select
+                    id="scale-tonic-select"
+                    value={scaleTonic}
+                    onChange={(e) => setScaleTonic(e.target.value)}
+                  >
+                    {CHORD_KEYS.map((k) => (
+                      <option key={k} value={k}>
+                        {k}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="scale-type-select">Loại Scale</label>
+                  <select
+                    id="scale-type-select"
+                    value={scaleType}
+                    onChange={(e) => setScaleType(e.target.value as CommonScaleType)}
+                  >
+                    {COMMON_SCALE_TYPES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+
+        <section className="panel" aria-labelledby="fretboard-heading">
+          <div className="panel-header">
+            <h2 id="fretboard-heading">Cần đàn tương tác (Interactive Fretboard)</h2>
+            <span className="muted-text">
+              {leftHanded ? 'Left-handed' : 'Right-handed'} &bull; Capo {capo}
+            </span>
+          </div>
+          <Fretboard
+            tuning={tuning}
+            capo={capo}
+            leftHanded={leftHanded}
+            activeVoicing={activeVoicing}
+            showScaleOverlay={showScaleOverlay}
+            scaleTonic={scaleTonic}
+            scaleType={scaleType}
+            onPlayNote={(midi) => {
+              void audio.playFretNote(midi);
+            }}
+          />
+        </section>
+
+        <div className="two-col-grid">
+          <ChordLibrary
+            selectedKey={selectedChordKey}
+            selectedSuffix={selectedChordSuffix}
+            voicings={voicings}
+            selectedVoicingIndex={selectedVoicingIndex}
+            guitarPreset={guitarPreset}
+            soundFontStatus={audio.soundFontStatus}
+            soundFontError={audio.soundFontError}
+            onSelectChord={setSelectedChord}
+            onSelectVoicingIndex={setSelectedVoicingIndex}
+            onSelectGuitarPreset={setGuitarPreset}
+            onPlayChord={(notes, dir, arp) => {
+              void audio.playChordVoicing(notes, dir, arp);
+            }}
+          />
+
+          <MetronomePanel
+            bpm={bpm}
+            timeSignatureKey={timeSignatureKey}
+            countInBars={countInBars}
+            isRunning={audio.metronomeRunning}
+            onChangeBpm={setBpm}
+            onChangeTimeSignature={setTimeSignatureKey}
+            onChangeCountInBars={setCountInBars}
+            onToggle={() => {
+              void audio.toggleMetronome();
+            }}
+            getVisualState={audio.getMetronomeVisualState}
+          />
+        </div>
+      </main>
+    </div>
   );
 }

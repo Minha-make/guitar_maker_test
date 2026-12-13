@@ -17,3 +17,17 @@ export {
   encodeFloat32ToWav16,
   rmsToDb,
 } from './wav.js';
+
+export { MasterAudioClock } from './master-clock.js';
+
+export {
+  LookaheadMetronome,
+  TIME_SIGNATURES,
+  type LookaheadMetronomeOptions,
+  type MetronomeClockSource,
+  type MetronomeConfig,
+  type MetronomeVisualState,
+  type ScheduledBeatEvent,
+  type TimeSignature,
+  type TimeSignatureKey,
+} from './metronome.js';

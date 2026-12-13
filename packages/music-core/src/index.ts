@@ -18,3 +18,24 @@ export {
   midiToNoteName,
   type PitchConversionResult,
 } from './pitch.js';
+
+export {
+  COMMON_SCALE_TYPES,
+  buildFretboardGrid,
+  getFretMidi,
+  getScaleFretboardNotes,
+  getVisualColumnIndex,
+  type CommonScaleType,
+  type FretPosition,
+} from './fretboard.js';
+
+export {
+  CHORD_KEYS,
+  COMMON_CHORD_SUFFIXES,
+  formatChordName,
+  getChordVoicings,
+  listChordKeys,
+  listChordSuffixes,
+  solveChordVoicingsForTuning,
+  type ChordVoicing,
+} from './chords.js';
