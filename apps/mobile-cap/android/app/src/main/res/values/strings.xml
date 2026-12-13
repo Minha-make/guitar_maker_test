@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Acoustic Guitar App</string>
+    <string name="title_activity_main">Acoustic Guitar App</string>
+    <string name="package_name">com.guitarnopro.acoustic</string>
+    <string name="custom_url_scheme">com.guitarnopro.acoustic</string>
+</resources>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AcousticMicEngine,
   MasterAudioClock,
@@ -7,6 +7,7 @@ import {
   type DetectedNoteEvent,
   type PitchFrame,
 } from '@guitar/audio-dsp';
+import { getRuntimePlatformAdapter } from '../platform/runtime-adapter.js';
 import { usePracticeStore } from '../store/usePracticeStore.js';
 
 export interface MicEngineHandle {
@@ -34,6 +35,7 @@ export interface MicEngineHandle {
 }
 
 export function useMicEngine(): MicEngineHandle {
+  const runtimeAdapter = useMemo(() => getRuntimePlatformAdapter(), []);
   const clockRef = useRef<MasterAudioClock | null>(null);
   const engineRef = useRef<AcousticMicEngine | null>(null);
   const pitchFrameRef = useRef<PitchFrame | null>(null);
@@ -105,34 +107,38 @@ export function useMicEngine(): MicEngineHandle {
     return () => {
       engineRef.current?.dispose();
       engineRef.current = null;
+      void runtimeAdapter.audioSession.teardownAudioSession();
       void clockRef.current?.dispose();
       clockRef.current = null;
       pitchListenersRef.current.clear();
       chordListenersRef.current.clear();
       onsetListenersRef.current.clear();
     };
-  }, []);
+  }, [runtimeAdapter]);
 
   const startMic = useCallback(async () => {
     setMicError(null);
     try {
+      await runtimeAdapter.audioSession.prepareAcousticPlayAlong();
       const engine = ensureEngine();
       const info = await engine.start();
       setSampleRate(info.sampleRate);
       setTransportMode(info.transportMode);
       setIsRunning(true);
     } catch (err: unknown) {
+      await runtimeAdapter.audioSession.teardownAudioSession();
       setMicError(err instanceof Error ? err.message : String(err));
       setIsRunning(false);
     }
-  }, [ensureEngine]);
+  }, [ensureEngine, runtimeAdapter]);
 
   const stopMic = useCallback(() => {
     engineRef.current?.stop();
+    void runtimeAdapter.audioSession.teardownAudioSession();
     pitchFrameRef.current = null;
     chordFrameRef.current = null;
     setIsRunning(false);
-  }, []);
+  }, [runtimeAdapter]);
 
   const getMediaStream = useCallback(() => {
     return engineRef.current?.getStream() ?? null;

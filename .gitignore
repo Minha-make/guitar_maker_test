@@ -7,3 +7,14 @@ coverage/
 .env.local
 .DS_Store
 Thumbs.db
+apps/mobile-cap/android/app/build/
+apps/mobile-cap/android/.gradle/
+apps/mobile-cap/android/build/
+apps/mobile-cap/android/local.properties
+apps/mobile-cap/android/capacitor-cordova-android-plugins/
+apps/mobile-cap/ios/App/Pods/
+apps/mobile-cap/ios/App/build/
+apps/mobile-cap/ios/DerivedData/
+apps/mobile-cap/ios/App/App/public/
+apps/mobile-cap/android/app/src/main/assets/public/
+apps/mobile-cap/ios/App/CapApp-SPM/symlinks/

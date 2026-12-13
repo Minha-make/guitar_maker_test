@@ -9,9 +9,10 @@
   "scripts": {
     "build:packages": "npm run build -w @guitar/music-core && npm run build -w @guitar/audio-dsp && npm run build -w @guitar/tab-engine && npm run build -w @guitar/platform-adapter",
     "build": "npm run build:packages && npm run build -w @guitar/web-client",
+    "build:mobile-sync": "npm run build && npm run sync -w @guitar/mobile-cap",
     "dev": "npm run dev -w @guitar/web-client",
     "test": "vitest run",
-    "typecheck": "npm run build:packages && npm run typecheck -w @guitar/music-core && npm run typecheck -w @guitar/audio-dsp && npm run typecheck -w @guitar/tab-engine && npm run typecheck -w @guitar/platform-adapter && npm run typecheck -w @guitar/web-client",
+    "typecheck": "npm run build:packages && npm run typecheck -w @guitar/music-core && npm run typecheck -w @guitar/audio-dsp && npm run typecheck -w @guitar/tab-engine && npm run typecheck -w @guitar/platform-adapter && npm run typecheck -w @guitar/web-client && npm run typecheck -w @guitar/mobile-cap",
     "generate:fixtures": "node scripts/generate-phase0-fixtures.mjs",
     "generate:chords-fixture": "node scripts/generate-phase4-fixtures.mjs",
     "generate:starter-pack": "node scripts/generate-starter-pack.mjs",
